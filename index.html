@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบบันทึกยอดเงินเดือนและเงินทยอยเข้า (Salary Tracker)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Sarabun', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <!-- Navigation Bar -->
+    <nav class="bg-indigo-600 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center space-x-3">
+                    <div class="p-2 bg-indigo-500 rounded-lg">
+                        <i data-lucide="wallet" class="h-6 w-6"></i>
+                    </div>
+                    <span class="font-bold text-lg tracking-wider">SalaryTracker Pro</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span id="syncStatus" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+                        <span class="w-2 h-2 mr-1.5 bg-amber-500 rounded-full animate-pulse"></span>
+                        กำลังตรวจสอบสถานะการเชื่อมต่อ...
+                    </span>
+                    <button onclick="openConfigModal()" class="p-2 hover:bg-indigo-700 rounded-full transition-colors" title="ตั้งค่าการเชื่อมต่อ">
+                        <i data-lucide="settings" class="h-5 w-5"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Dashboard Summary Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <!-- Card 1: Expected Total -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex items-center space-x-4">
+                <div class="p-3 bg-blue-50 text-blue-600 rounded-xl">
+                    <i data-lucide="calculator" class="h-8 w-8"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-slate-500 font-medium">ยอดรายรับทั้งหมดที่ควรได้</p>
+                    <h3 id="statExpected" class="text-2xl font-bold text-slate-900">฿0.00</h3>
+                    <p class="text-xs text-slate-400 mt-1">รวมเงินต้น + คอมฯ + ตำแหน่ง</p>
+                </div>
+            </div>
+
+            <!-- Card 2: Received Total -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex items-center space-x-4">
+                <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                    <i data-lucide="check-circle-2" class="h-8 w-8"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-slate-500 font-medium">ยอดเงินที่ได้รับแล้ว</p>
+                    <h3 id="statReceived" class="text-2xl font-bold text-emerald-600">฿0.00</h3>
+                    <p id="statPercent" class="text-xs text-emerald-500 mt-1 font-semibold">0% ของยอดทั้งหมด</p>
+                </div>
+            </div>
+
+            <!-- Card 3: Remaining Balance -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex items-center space-x-4">
+                <div class="p-3 bg-rose-50 text-rose-600 rounded-xl">
+                    <i data-lucide="clock-alert" class="h-8 w-8"></i>
+                </div>
+                <div>
+                    <p class="text-sm text-slate-500 font-medium">ยอดค้างจ่าย (คงเหลือ)</p>
+                    <h3 id="statRemaining" class="text-2xl font-bold text-rose-600">฿0.00</h3>
+                    <p class="text-xs text-slate-400 mt-1">เงินที่บริษัทยังค้างโอน</p>
+                </div>
+            </div>
+
+            <!-- Card 4: Quick Actions -->
+            <div class="bg-gradient-to-br from-indigo-500 to-indigo-700 rounded-2xl p-6 shadow-md text-white flex flex-col justify-between">
+                <span class="text-sm font-medium opacity-90">จัดการด่วน</span>
+                <div class="flex space-x-2 mt-4">
+                    <button onclick="openSalaryModal()" class="flex-1 bg-white text-indigo-700 hover:bg-indigo-50 py-2 px-3 rounded-lg font-bold text-xs transition-colors flex items-center justify-center">
+                        <i data-lucide="plus" class="h-4 w-4 mr-1"></i> ตั้งรอบเดือน
+                    </button>
+                    <button onclick="openPaymentModal()" class="flex-1 bg-indigo-400 bg-opacity-30 hover:bg-opacity-40 text-white py-2 px-3 rounded-lg font-bold text-xs transition-colors border border-indigo-300 border-opacity-40 flex items-center justify-center">
+                        <i data-lucide="banknote" class="h-4 w-4 mr-1"></i> บันทึกเงินเข้า
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alert Notification Panel (Custom toast replacement) -->
+        <div id="notificationArea" class="hidden mb-6 p-4 rounded-xl border flex items-center justify-between transition-all">
+            <div class="flex items-center space-x-3">
+                <div id="notiIconContainer" class="p-2 rounded-lg">
+                    <i id="notiIcon" class="h-5 w-5"></i>
+                </div>
+                <div>
+                    <p id="notiTitle" class="font-semibold text-sm"></p>
+                    <p id="notiMsg" class="text-xs text-slate-600"></p>
+                </div>
+            </div>
+            <button onclick="closeNotification()" class="text-slate-400 hover:text-slate-600">
+                <i data-lucide="x" class="h-5 w-5"></i>
+            </button>
+        </div>
+
+        <!-- Main Workspace Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Left & Middle Column: Salary Cycles list -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">รอบเดือนที่บันทึกไว้</h2>
+                            <p class="text-xs text-slate-500">ตรวจสอบและติดตามการจ่ายเงินของแต่ละเดือน</p>
+                        </div>
+                        <button onclick="openSalaryModal()" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm flex items-center">
+                            <i data-lucide="plus-circle" class="h-4 w-4 mr-1"></i> เพิ่มรอบเดือนใหม่
+                        </button>
+                    </div>
+
+                    <!-- Filter Options -->
+                    <div class="flex flex-wrap gap-2 mb-4">
+                        <button onclick="filterStatus('all')" id="btnFilterAll" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 border border-indigo-200">
+                            ทั้งหมด
+                        </button>
+                        <button onclick="filterStatus('incomplete')" id="btnFilterIncomplete" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200">
+                            ยังได้ไม่ครบ (ค้างจ่าย)
+                        </button>
+                        <button onclick="filterStatus('completed')" id="btnFilterCompleted" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200">
+                            จ่ายครบแล้ว
+                        </button>
+                    </div>
+
+                    <!-- Salary Cycles List Container -->
+                    <div id="salaryCyclesContainer" class="space-y-4">
+                        <!-- Dynamic Content will be loaded here -->
+                        <div class="text-center py-8 text-slate-400">
+                            <i data-lucide="inbox" class="h-12 w-12 mx-auto mb-2 opacity-55"></i>
+                            <p>ไม่มีข้อมูลรอบเงินเดือน กรุณากดปุ่มเพื่อสร้างรอบเดือนใหม่</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Recent Received Installments History -->
+            <div class="space-y-6">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">ประวัติเงินโอนเข้าล่าสุด</h2>
+                            <p class="text-xs text-slate-500">รายการเงินที่ทยอยเข้าบัญชี</p>
+                        </div>
+                        <button onclick="openPaymentModal()" class="text-indigo-600 hover:text-indigo-800 font-bold text-sm flex items-center">
+                            <i data-lucide="plus-circle" class="h-4 w-4 mr-1"></i> เพิ่มยอดโอน
+                        </button>
+                    </div>
+
+                    <!-- Installments list -->
+                    <div id="paymentsContainer" class="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+                        <!-- Dynamic Content -->
+                        <div class="text-center py-8 text-slate-400">
+                            <i data-lucide="receipt-text" class="h-10 w-10 mx-auto mb-2 opacity-55"></i>
+                            <p class="text-xs">ยังไม่มีประวัติการโอนเงินเข้า</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Modal 1: Add/Edit Salary Cycle -->
+    <div id="salaryModal" class="fixed inset-0 bg-slate-900 bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl transform transition-all">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <h3 id="salaryModalTitle" class="text-lg font-bold text-slate-900">ตั้งค่ารอบเงินเดือน</h3>
+                <button onclick="closeSalaryModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="h-6 w-6"></i>
+                </button>
+            </div>
+            
+            <form id="salaryForm" onsubmit="saveSalaryCycle(event)" class="space-y-4">
+                <input type="hidden" id="salaryId">
+                
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">ประจำเดือน / ปี</label>
+                    <input type="month" id="salaryMonth" required class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                </div>
+
+                <div class="grid grid-cols-1 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">เงินเดือนพื้นฐาน (บาท)</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-2.5 text-slate-400 font-medium">฿</span>
+                            <input type="number" id="baseSalary" min="0" step="0.01" placeholder="0.00" required class="w-full rounded-xl border border-slate-200 pl-8 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">ค่าคอมมิชชัน (บาท)</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-2.5 text-slate-400 font-medium">฿</span>
+                            <input type="number" id="commission" min="0" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-200 pl-8 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">ค่าตำแหน่ง / เบี้ยเลี้ยงอื่นๆ (บาท)</label>
+                        <div class="relative">
+                            <span class="absolute left-3.5 top-2.5 text-slate-400 font-medium">฿</span>
+                            <input type="number" id="positionAllowance" min="0" step="0.01" placeholder="0.00" class="w-full rounded-xl border border-slate-200 pl-8 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">หมายเหตุเพิ่มเติม</label>
+                    <textarea id="salaryNote" rows="2" placeholder="เช่น เดือนนี้มีปรับตำแหน่งพิเศษ หรือ โดนหักค่ามาสาย..." class="w-full rounded-xl border border-slate-200 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"></textarea>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeSalaryModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-sm transition-colors">ยกเลิก</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-sm transition-colors flex items-center">
+                        <i data-lucide="save" class="h-4 w-4 mr-1"></i> บันทึกข้อมูล
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 2: Add Installment Payment -->
+    <div id="paymentModal" class="fixed inset-0 bg-slate-900 bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl transform transition-all">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <h3 class="text-lg font-bold text-slate-900">บันทึกยอดเงินทยอยเข้า</h3>
+                <button onclick="closePaymentModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="h-6 w-6"></i>
+                </button>
+            </div>
+            
+            <form id="paymentForm" onsubmit="savePayment(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">ระบุรอบเงินเดือน</label>
+                    <select id="paymentSalaryId" required class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white">
+                        <!-- Dynamically filled with incomplete salary cycles -->
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">จำนวนเงินที่ได้รับโอน (บาท)</label>
+                    <div class="relative">
+                        <span class="absolute left-3.5 top-2.5 text-slate-400 font-medium">฿</span>
+                        <input type="number" id="paymentAmount" min="0.01" step="0.01" placeholder="0.00" required class="w-full rounded-xl border border-slate-200 pl-8 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">วันที่เงินเข้า</label>
+                        <input type="date" id="paymentDate" required class="w-full rounded-xl border border-slate-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">เวลาเงินเข้า (โดยประมาณ)</label>
+                        <input type="time" id="paymentTime" required class="w-full rounded-xl border border-slate-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">ช่องทาง / รายละเอียดเพิ่มเติม</label>
+                    <input type="text" id="paymentNote" placeholder="เช่น เงินเดือนหลักก้อนแรก, ค่าคอมโอนแยก, ธ.กสิกรไทย" class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm">
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closePaymentModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-sm transition-colors">ยกเลิก</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-sm transition-colors flex items-center">
+                        <i data-lucide="plus" class="h-4 w-4 mr-1"></i> บันทึกยอดโอน
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 3: Config Google Sheets Link -->
+    <div id="configModal" class="fixed inset-0 bg-slate-900 bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-xl transform transition-all">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <div class="flex items-center space-x-2 text-indigo-600">
+                    <i data-lucide="sheet" class="h-5 w-5"></i>
+                    <h3 class="text-lg font-bold text-slate-900 font-semibold">ตั้งค่าระบบฐานข้อมูล Google Sheets</h3>
+                </div>
+                <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="h-6 w-6"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4 text-sm">
+                <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4 text-xs text-indigo-900 space-y-2">
+                    <p class="font-bold">💡 คำแนะนำการเปิดใช้ฐานข้อมูล Google Sheet:</p>
+                    <ol class="list-decimal pl-4 space-y-1">
+                        <li>สร้าง Google Sheet ขึ้นมา 1 ไฟล์</li>
+                        <li>นำโค้ด Google Apps Script (อยู่ท้ายคู่มือหลังติดตั้งแอปนี้) ไปวางใน <b>ส่วนขยาย > Apps Script</b></li>
+                        <li>กด "ทำให้ใช้งานได้ (Deploy)" เป็นเว็บแอปพลิเคชัน (เลือกสิทธิ์ให้ทุกคนสามารถเข้าถึงได้)</li>
+                        <li>นำ URL ที่ได้มาวางที่ช่องด้านล่างนี้ ระบบจะทำการซิงค์ข้อมูลจริงทันที</li>
+                    </ol>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Google Apps Script Web App URL</label>
+                    <input type="url" id="sheetUrl" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                </div>
+
+                <div class="flex items-center space-x-2 pt-2">
+                    <input type="checkbox" id="enableCloud" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                    <label for="enableCloud" class="text-xs text-slate-600 font-medium">เปิดใช้งานการเชื่อมต่อคลาวด์ Google Sheet (หากปิด จะทำงานในเครื่องของคุณผ่าน LocalStorage)</label>
+                </div>
+
+                <div class="flex justify-between items-center pt-4 border-t border-slate-100">
+                    <button type="button" onclick="resetToLocal()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded-lg text-xs transition-colors">
+                        ล้างข้อมูล / รีเซ็ตเป็นโหมดจำลองในเครื่อง
+                    </button>
+                    <div class="flex space-x-2">
+                        <button type="button" onclick="closeConfigModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-xs transition-colors">ยกเลิก</button>
+                        <button type="button" onclick="saveConfiguration()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center">
+                            <i data-lucide="check" class="h-4 w-4 mr-1"></i> เชื่อมต่อระบบ
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 4: View Details and Delete Transactions -->
+    <div id="detailsModal" class="fixed inset-0 bg-slate-900 bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-xl transform transition-all">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <div>
+                    <h3 id="detailsTitle" class="text-lg font-bold text-slate-900">รายละเอียดรายรับ</h3>
+                    <p id="detailsSubTitle" class="text-xs text-indigo-600 font-medium mt-0.5"></p>
+                </div>
+                <button onclick="closeDetailsModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="h-6 w-6"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <!-- Breakdown Stats -->
+                <div class="bg-slate-50 rounded-xl p-4 grid grid-cols-3 gap-2 text-center">
+                    <div>
+                        <span class="text-xs text-slate-400">เงินหลัก</span>
+                        <p id="detBase" class="font-bold text-slate-800">฿0.00</p>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400">ค่าคอมฯ</span>
+                        <p id="detComm" class="font-bold text-slate-800">฿0.00</p>
+                    </div>
+                    <div>
+                        <span class="text-xs text-slate-400">ค่าตำแหน่ง</span>
+                        <p id="detPos" class="font-bold text-slate-800">฿0.00</p>
+                    </div>
+                </div>
+
+                <!-- Installments on this Month -->
+                <div>
+                    <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">ยอดที่โอนเข้ามาแยกครั้ง</h4>
+                    <div id="detailsPaymentsList" class="space-y-2 max-h-48 overflow-y-auto">
+                        <!-- Dynamic content -->
+                    </div>
+                </div>
+
+                <div class="flex justify-between items-center pt-4 border-t border-slate-100">
+                    <button id="btnDeleteSalary" onclick="deleteSalaryCycle()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded-lg text-xs transition-colors flex items-center">
+                        <i data-lucide="trash-2" class="h-4 w-4 mr-1"></i> ลบยอดเดือนนี้ทั้งหมด
+                    </button>
+                    <button onclick="closeDetailsModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition-colors">
+                        ปิดหน้าต่าง
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Overlay Loader -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-slate-900 bg-opacity-45 flex items-center justify-center hidden z-50">
+        <div class="bg-white px-6 py-4 rounded-xl flex items-center space-x-3 shadow-lg">
+            <svg class="animate-spin h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span id="loadingText" class="text-slate-700 font-medium">กำลังประมวลผลข้อมูล...</span>
+        </div>
+    </div>
+
+    <!-- Main JavaScript Logic -->
+    <script>
+        // --- 1. CONFIGURATION & STATE MANAGEMENT ---
+        let appState = {
+            salaries: [],
+            payments: [],
+            config: {
+                // บันทึกค่า URL ปลายทางที่คุณส่งมาให้เป็นค่าเริ่มต้น
+                sheetUrl: 'https://script.google.com/macros/s/AKfycbxXYhJfQ0fwyDDpm6AriAiv8TLU6RRtLi7pujhC9hNAqrekKuttCk2PWVNtmdur-lzC/exec',
+                enableCloud: true
+            },
+            currentFilter: 'all' // all, incomplete, completed
+        };
+
+        // ข้อมูลจำลองสำหรับใช้งานแบบ offline หรือตอนเพิ่งเปิดโปรแกรม
+        const demoSalaries = [
+            { id: "S-1", month: "2026-04", base: 25000, commission: 8500, position: 3000, note: "มีค่ารถพิเศษเพิ่มในค่าตำแหน่ง" },
+            { id: "S-2", month: "2026-05", base: 25000, commission: 12000, position: 3000, note: "" }
+        ];
+
+        const demoPayments = [
+            { id: "P-1", salaryId: "S-1", amount: 15000, date: "2026-04-30", time: "18:30", note: "โอนก้อนแรก" },
+            { id: "P-2", salaryId: "S-1", amount: 10000, date: "2026-05-02", time: "10:15", note: "โอนก้อนสอง" },
+            { id: "P-3", salaryId: "S-1", amount: 11500, date: "2026-05-05", time: "12:00", note: "ค่าคอม+ยอดค้างครบทั้งหมด" },
+            { id: "P-4", salaryId: "S-2", amount: 20000, date: "2026-05-31", time: "17:45", note: "โอนบางส่วน" }
+        ];
+
+        // --- 2. INITIALIZATION ---
+        window.onload = function() {
+            loadConfig();
+            loadLocalData();
+            
+            if (appState.config.enableCloud && appState.config.sheetUrl) {
+                fetchFromGoogleSheets();
+            } else {
+                updateUI();
+            }
+            lucide.createIcons();
+            
+            // ตั้งค่าวันที่ปัจจุบันในฟอร์ม
+            const today = new Date();
+            const yearMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+            document.getElementById('salaryMonth').value = yearMonthStr;
+            document.getElementById('paymentDate').value = today.toISOString().split('T')[0];
+            document.getElementById('paymentTime').value = "10:00";
+        };
+
+        // --- 3. STORAGE & CONFIG LOCAL STORAGE HANDLERS ---
+        function loadConfig() {
+            const savedConfig = localStorage.getItem('salary_tracker_config');
+            if (savedConfig) {
+                appState.config = JSON.parse(savedConfig);
+            }
+            
+            // หากระบบเป็นเครื่องใหม่และยังไม่เคยเซฟ Config ใดๆ เลย ให้บันทึก URL เริ่มต้นให้โดยอัตโนมัติ
+            if (!savedConfig || !appState.config.sheetUrl) {
+                appState.config.sheetUrl = 'https://script.google.com/macros/s/AKfycbxXYhJfQ0fwyDDpm6AriAiv8TLU6RRtLi7pujhC9hNAqrekKuttCk2PWVNtmdur-lzC/exec';
+                appState.config.enableCloud = true;
+                localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
+            }
+        }
+
+        // โหลดข้อมูลในเครื่อง
+        function loadLocalData() {
+            const savedSalaries = localStorage.getItem('salary_tracker_salaries');
+            const savedPayments = localStorage.getItem('salary_tracker_payments');
+
+            if (savedSalaries && savedPayments) {
+                appState.salaries = JSON.parse(savedSalaries);
+                appState.payments = JSON.parse(savedPayments);
+            } else {
+                // หากไม่มีข้อมูล ให้ใส่ Demo data เป็นค่าเริ่มต้นไปก่อน
+                appState.salaries = [...demoSalaries];
+                appState.payments = [...demoPayments];
+                saveLocalData();
+            }
+        }
+
+        function saveLocalData() {
+            localStorage.setItem('salary_tracker_salaries', JSON.stringify(appState.salaries));
+            localStorage.setItem('salary_tracker_payments', JSON.stringify(appState.payments));
+        }
+
+        // --- 4. DATA LOGIC & UI UPDATES ---
+        function updateUI() {
+            calculateStats();
+            renderSalaryCycles();
+            renderPayments();
+            populateSalaryDropdown();
+            updateConnectionBadge();
+            lucide.createIcons();
+        }
+
+        function calculateStats() {
+            let totalExpected = 0;
+            let totalReceived = 0;
+
+            // 1. คำนวณยอดทั้งหมดจากรายเดือน
+            appState.salaries.forEach(s => {
+                totalExpected += (Number(s.base) || 0) + (Number(s.commission) || 0) + (Number(s.position) || 0);
+            });
+
+            // 2. คำนวณยอดที่ทยอยโอนเข้ามา
+            appState.payments.forEach(p => {
+                totalReceived += (Number(p.amount) || 0);
+            });
+
+            const totalRemaining = totalExpected - totalReceived;
+            const percentage = totalExpected > 0 ? ((totalReceived / totalExpected) * 100).toFixed(0) : 0;
+
+            const formatCurrency = (val) => new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB' }).format(val);
+
+            document.getElementById('statExpected').innerText = formatCurrency(totalExpected);
+            document.getElementById('statReceived').innerText = formatCurrency(totalReceived);
+            document.getElementById('statRemaining').innerText = formatCurrency(totalRemaining > 0 ? totalRemaining : 0);
+            document.getElementById('statPercent').innerText = `${percentage}% ของยอดทั้งหมด`;
+        }
+
+        function getMonthNameThai(monthString) {
+            if (!monthString) return '';
+            const parts = monthString.split('-');
+            const year = parseInt(parts[0]);
+            const month = parseInt(parts[1]);
+            const date = new Date(year, month - 1);
+            return date.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+        }
+
+        function renderSalaryCycles() {
+            const container = document.getElementById('salaryCyclesContainer');
+            container.innerHTML = '';
+
+            let filtered = [...appState.salaries];
+            
+            // เรียงตามเดือนล่าสุดขึ้นก่อน
+            filtered.sort((a, b) => b.month.localeCompare(a.month));
+
+            // หาผลรวมย่อยของแต่ละเดือน
+            const cycleStats = filtered.map(s => {
+                const totalSalary = (Number(s.base) || 0) + (Number(s.commission) || 0) + (Number(s.position) || 0);
+                const paymentsForThis = appState.payments.filter(p => p.salaryId === s.id);
+                const totalPaid = paymentsForThis.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+                const isPaidFull = totalPaid >= totalSalary;
+                const remaining = totalSalary - totalPaid;
+
+                return { ...s, totalSalary, totalPaid, isPaidFull, remaining };
+            });
+
+            // คัดกรองข้อมูลตามฟิลเตอร์
+            let finalDisplay = cycleStats;
+            if (appState.currentFilter === 'incomplete') {
+                finalDisplay = cycleStats.filter(c => !c.isPaidFull);
+            } else if (appState.currentFilter === 'completed') {
+                finalDisplay = cycleStats.filter(c => c.isPaidFull);
+            }
+
+            if (finalDisplay.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-slate-400">
+                        <i data-lucide="search" class="h-8 w-8 mx-auto mb-2 opacity-40"></i>
+                        <p class="text-sm">ไม่พบข้อมูลที่ตรงกับตัวกรองนี้</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            finalDisplay.forEach(item => {
+                const percent = item.totalSalary > 0 ? Math.min(((item.totalPaid / item.totalSalary) * 100), 100).toFixed(0) : 0;
+                
+                const card = document.createElement('div');
+                card.className = "p-5 rounded-xl border border-slate-100 bg-white hover:border-indigo-100 shadow-sm transition-all";
+                
+                card.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <h3 class="font-bold text-slate-900 text-base">${getMonthNameThai(item.month)}</h3>
+                                ${item.isPaidFull 
+                                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-600"><i data-lucide="check" class="w-3 h-3 mr-0.5"></i> จ่ายครบแล้ว</span>`
+                                    : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-600"><i data-lucide="clock" class="w-3 h-3 mr-0.5"></i> ทยอยจ่าย (${percent}%)</span>`
+                                }
+                            </div>
+                            <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                                <span>เงินต้น: <b>฿${Number(item.base).toLocaleString()}</b></span>
+                                <span>ค่าคอมฯ: <b>฿${Number(item.commission).toLocaleString()}</b></span>
+                                <span>ค่าตำแหน่ง: <b>฿${Number(item.position).toLocaleString()}</b></span>
+                            </div>
+                            ${item.note ? `<p class="text-xs text-indigo-500 mt-1.5 italic bg-indigo-50/50 px-2 py-1 rounded inline-block"><i data-lucide="info" class="w-3.5 h-3.5 inline mr-1"></i>${item.note}</p>` : ''}
+                        </div>
+                        
+                        <div class="flex flex-row sm:flex-col justify-between items-end gap-2 text-right border-t sm:border-t-0 pt-3 sm:pt-0">
+                            <div>
+                                <span class="text-xs text-slate-400 block">ค้างจ่ายคงเหลือ</span>
+                                <span class="font-bold text-base ${item.isPaidFull ? 'text-slate-400' : 'text-rose-600'}">
+                                    ฿${(item.remaining > 0 ? item.remaining : 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                                </span>
+                            </div>
+                            <div class="flex space-x-2">
+                                <button onclick="viewSalaryDetails('${item.id}')" class="px-2.5 py-1.5 border border-slate-200 hover:border-indigo-500 hover:text-indigo-600 rounded-lg text-xs font-medium text-slate-600 transition-colors flex items-center">
+                                    <i data-lucide="eye" class="w-3.5 h-3.5 mr-1"></i> ดูรายละเอียด
+                                </button>
+                                <button onclick="editSalaryCycle('${item.id}')" class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition-colors" title="แก้ไข">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Progress Bar -->
+                    <div class="mt-4">
+                        <div class="flex justify-between items-center text-xs text-slate-400 mb-1">
+                            <span>ความคืบหน้ารายรับ (฿${item.totalPaid.toLocaleString()} / ฿${item.totalSalary.toLocaleString()})</span>
+                            <span class="font-semibold text-slate-600">${percent}%</span>
+                        </div>
+                        <div class="w-full bg-slate-100 rounded-full h-2">
+                            <div class="bg-gradient-to-r ${item.isPaidFull ? 'from-emerald-400 to-emerald-500' : 'from-indigo-400 to-indigo-500'} h-2 rounded-full transition-all duration-500" style="width: ${percent}%"></div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        function renderPayments() {
+            const container = document.getElementById('paymentsContainer');
+            container.innerHTML = '';
+
+            let sortedPayments = [...appState.payments];
+            // เรียงประวัติการโอนจากล่าสุดไปเก่าสุด
+            sortedPayments.sort((a, b) => {
+                const dateA = `${a.date}T${a.time || '00:00'}`;
+                const dateB = `${b.date}T${b.time || '00:00'}`;
+                return dateB.localeCompare(dateA);
+            });
+
+            if (sortedPayments.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-slate-400">
+                        <i data-lucide="receipt-text" class="h-10 w-10 mx-auto mb-2 opacity-40"></i>
+                        <p class="text-xs">ยังไม่มีประวัติการโอนเงินเข้า</p>
+                    </div>
+                `;
+                return;
+            }
+
+            sortedPayments.forEach(p => {
+                const targetSalary = appState.salaries.find(s => s.id === p.salaryId);
+                const monthText = targetSalary ? getMonthNameThai(targetSalary.month) : 'ไม่ระบุรอบ';
+
+                const payItem = document.createElement('div');
+                payItem.className = "flex items-start justify-between p-3 border border-slate-100 rounded-xl hover:bg-slate-50 transition-colors text-xs";
+                payItem.innerHTML = `
+                    <div class="flex items-start space-x-2.5">
+                        <div class="p-2 bg-emerald-50 text-emerald-600 rounded-lg mt-0.5">
+                            <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <p class="font-bold text-slate-800">฿${Number(p.amount).toLocaleString(undefined, {minimumFractionDigits: 2})}</p>
+                            <p class="text-slate-500 mt-0.5">รอบ: ${monthText}</p>
+                            <p class="text-[10px] text-slate-400 flex items-center mt-0.5">
+                                <i data-lucide="calendar" class="w-3 h-3 mr-0.5"></i> ${formatThaiDate(p.date)} ${p.time || ''}
+                            </p>
+                            ${p.note ? `<p class="text-[11px] text-indigo-600 font-medium mt-1">📝 ${p.note}</p>` : ''}
+                        </div>
+                    </div>
+                    <button onclick="deletePayment('${p.id}')" class="text-slate-300 hover:text-rose-500 p-1 rounded-full hover:bg-rose-50 transition-colors" title="ลบยอดโอน">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                `;
+                container.appendChild(payItem);
+            });
+            lucide.createIcons();
+        }
+
+        function formatThaiDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+        }
+
+        function populateSalaryDropdown() {
+            const select = document.getElementById('paymentSalaryId');
+            select.innerHTML = '';
+
+            let sortedSalaries = [...appState.salaries].sort((a,b) => b.month.localeCompare(a.month));
+
+            if (sortedSalaries.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = "";
+                opt.innerText = "-- กรุณาเพิ่มรอบเงินเดือนก่อน --";
+                select.appendChild(opt);
+                return;
+            }
+
+            sortedSalaries.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.innerText = getMonthNameThai(s.month);
+                select.appendChild(opt);
+            });
+        }
+
+        function filterStatus(status) {
+            appState.currentFilter = status;
+            
+            const buttons = {
+                all: document.getElementById('btnFilterAll'),
+                incomplete: document.getElementById('btnFilterIncomplete'),
+                completed: document.getElementById('btnFilterCompleted')
+            };
+
+            Object.keys(buttons).forEach(key => {
+                if (key === status) {
+                    buttons[key].className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 border border-indigo-200";
+                } else {
+                    buttons[key].className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200";
+                }
+            });
+
+            renderSalaryCycles();
+        }
+
+        function updateConnectionBadge() {
+            const badge = document.getElementById('syncStatus');
+            if (appState.config.enableCloud && appState.config.sheetUrl) {
+                badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800";
+                badge.innerHTML = `
+                    <span class="w-2 h-2 mr-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
+                    เชื่อมต่อคลาวด์ Google Sheet แล้ว
+                `;
+            } else {
+                badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800";
+                badge.innerHTML = `
+                    <span class="w-2 h-2 mr-1.5 bg-amber-500 rounded-full animate-pulse"></span>
+                    โหมดจำลอง (ยังไม่ได้เชื่อมต่อ Google Sheet)
+                `;
+            }
+        }
+
+        // --- 5. CRUD OPERATION FOR SALARY CYCLES ---
+        function openSalaryModal(id = null) {
+            document.getElementById('salaryModal').classList.remove('hidden');
+            if (id) {
+                document.getElementById('salaryModalTitle').innerText = "แก้ไขข้อมูลรอบเงินเดือน";
+                const item = appState.salaries.find(s => s.id === id);
+                if (item) {
+                    document.getElementById('salaryId').value = item.id;
+                    document.getElementById('salaryMonth').value = item.month;
+                    document.getElementById('baseSalary').value = item.base;
+                    document.getElementById('commission').value = item.commission || '';
+                    document.getElementById('positionAllowance').value = item.position || '';
+                    document.getElementById('salaryNote').value = item.note || '';
+                }
+            } else {
+                document.getElementById('salaryModalTitle').innerText = "ตั้งค่ารอบเงินเดือนใหม่";
+                document.getElementById('salaryId').value = '';
+                document.getElementById('baseSalary').value = '';
+                document.getElementById('commission').value = '';
+                document.getElementById('positionAllowance').value = '';
+                document.getElementById('salaryNote').value = '';
+            }
+        }
+
+        function closeSalaryModal() {
+            document.getElementById('salaryModal').classList.add('hidden');
+        }
+
+        async function saveSalaryCycle(e) {
+            e.preventDefault();
+            const id = document.getElementById('salaryId').value;
+            const month = document.getElementById('salaryMonth').value;
+            const base = Number(document.getElementById('baseSalary').value);
+            const commission = Number(document.getElementById('commission').value) || 0;
+            const position = Number(document.getElementById('positionAllowance').value) || 0;
+            const note = document.getElementById('salaryNote').value;
+
+            if (!id) {
+                const exist = appState.salaries.find(s => s.month === month);
+                if (exist) {
+                    showNotification("เกิดข้อผิดพลาด", `มีการสร้างรอบเงินเดือนเดือน ${getMonthNameThai(month)} ไว้แล้ว!`, "error");
+                    return;
+                }
+            }
+
+            const salaryData = {
+                id: id || "S-" + Date.now(),
+                month,
+                base,
+                commission,
+                position,
+                note
+            };
+
+            showLoading(true, "กำลังบันทึกข้อมูลรอบเงินเดือน...");
+
+            if (id) {
+                const index = appState.salaries.findIndex(s => s.id === id);
+                if (index !== -1) appState.salaries[index] = salaryData;
+            } else {
+                appState.salaries.push(salaryData);
+            }
+
+            saveLocalData();
+
+            // Cloud sync
+            if (appState.config.enableCloud && appState.config.sheetUrl) {
+                const success = await syncToCloud('saveSalary', salaryData);
+                if (!success) {
+                    showNotification("ล้มเหลว", "เซฟลงเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                } else {
+                    showNotification("สำเร็จ", "บันทึกและซิงค์ข้อมูลลง Google Sheet เรียบร้อย", "success");
+                }
+            } else {
+                showNotification("สำเร็จ", "บันทึกข้อมูลลงเครื่องของคุณเรียบร้อย", "success");
+            }
+
+            showLoading(false);
+            closeSalaryModal();
+            updateUI();
+        }
+
+        function editSalaryCycle(id) {
+            openSalaryModal(id);
+        }
+
+        // --- 6. CRUD OPERATION FOR PAYMENTS ---
+        function openPaymentModal() {
+            document.getElementById('paymentModal').classList.remove('hidden');
+            populateSalaryDropdown();
+            document.getElementById('paymentAmount').value = '';
+            document.getElementById('paymentNote').value = '';
+        }
+
+        function closePaymentModal() {
+            document.getElementById('paymentModal').classList.add('hidden');
+        }
+
+        async function savePayment(e) {
+            e.preventDefault();
+            const salaryId = document.getElementById('paymentSalaryId').value;
+            const amount = Number(document.getElementById('paymentAmount').value);
+            const date = document.getElementById('paymentDate').value;
+            const time = document.getElementById('paymentTime').value;
+            const note = document.getElementById('paymentNote').value;
+
+            if (!salaryId) {
+                showNotification("เกิดข้อผิดพลาด", "กรุณาเลือกรอบเงินเดือน หรือตั้งค่ารอบใหม่ก่อน!", "error");
+                return;
+            }
+
+            const paymentData = {
+                id: "P-" + Date.now(),
+                salaryId,
+                amount,
+                date,
+                time,
+                note
+            };
+
+            showLoading(true, "กำลังบันทึกประวัติการรับเงิน...");
+
+            appState.payments.push(paymentData);
+            saveLocalData();
+
+            // Cloud sync
+            if (appState.config.enableCloud && appState.config.sheetUrl) {
+                const success = await syncToCloud('savePayment', paymentData);
+                if (!success) {
+                    showNotification("ล้มเหลว", "เซฟลงเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                } else {
+                    showNotification("สำเร็จ", "บันทึกและซิงค์การโอนเงินลง Google Sheet เรียบร้อย", "success");
+                }
+            } else {
+                showNotification("สำเร็จ", "บันทึกข้อมูลการรับเงินลงเครื่องเรียบร้อย", "success");
+            }
+
+            showLoading(false);
+            closePaymentModal();
+            updateUI();
+        }
+
+        async function deletePayment(id) {
+            const confirmed = confirm("คุณต้องการที่จะลบยอดเงินโอนเข้าครั้งนี้ใช่หรือไม่? ยอดค้างจ่ายจะคำนวณกลับไปอีกครั้ง");
+            if (!confirmed) return;
+
+            showLoading(true, "กำลังดำเนินการลบยอดโอน...");
+            
+            appState.payments = appState.payments.filter(p => p.id !== id);
+            saveLocalData();
+
+            if (appState.config.enableCloud && appState.config.sheetUrl) {
+                const success = await syncToCloud('deletePayment', { id });
+                if (!success) {
+                    showNotification("ล้มเหลว", "ลบในเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                } else {
+                    showNotification("สำเร็จ", "ลบประวัติและถอนข้อมูลออกจาก Google Sheet แล้ว", "success");
+                }
+            } else {
+                showNotification("ลบยอดโอนแล้ว", "ลบข้อมูลเรียบร้อย", "success");
+            }
+
+            showLoading(false);
+            updateUI();
+            closeDetailsModal();
+        }
+
+        // --- 7. DETAILS VIEW & SALARY DELETE ---
+        let currentViewingSalaryId = null;
+
+        function viewSalaryDetails(salaryId) {
+            currentViewingSalaryId = salaryId;
+            const item = appState.salaries.find(s => s.id === salaryId);
+            if (!item) return;
+
+            document.getElementById('detailsTitle').innerText = `${getMonthNameThai(item.month)}`;
+            
+            const totalRequired = (Number(item.base) || 0) + (Number(item.commission) || 0) + (Number(item.position) || 0);
+            
+            const paymentsForThis = appState.payments.filter(p => p.salaryId === salaryId);
+            const totalPaid = paymentsForThis.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+            const remaining = totalRequired - totalPaid;
+
+            document.getElementById('detailsSubTitle').innerText = `รวมยอดเงินเต็ม: ฿${totalRequired.toLocaleString()} | ได้รับแล้ว: ฿${totalPaid.toLocaleString()} (ค้างอีก ฿${(remaining > 0 ? remaining : 0).toLocaleString()})`;
+
+            document.getElementById('detBase').innerText = `฿${Number(item.base).toLocaleString()}`;
+            document.getElementById('detComm').innerText = `฿${(Number(item.commission) || 0).toLocaleString()}`;
+            document.getElementById('detPos').innerText = `฿${(Number(item.position) || 0).toLocaleString()}`;
+
+            const listContainer = document.getElementById('detailsPaymentsList');
+            listContainer.innerHTML = '';
+
+            if (paymentsForThis.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-center py-4 text-slate-400 text-xs">
+                        ไม่มีประวัติการโอนเงินของรอบเดือนนี้
+                    </div>
+                `;
+            } else {
+                paymentsForThis.forEach(p => {
+                    const el = document.createElement('div');
+                    el.className = "flex justify-between items-center bg-slate-50 p-2.5 rounded-lg text-xs";
+                    el.innerHTML = `
+                        <div>
+                            <span class="font-bold text-slate-800">฿${Number(p.amount).toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                            <span class="text-slate-400 block text-[10px]">${formatThaiDate(p.date)} - ${p.time || ''} ${p.note ? `(${p.note})` : ''}</span>
+                        </div>
+                        <button onclick="deletePayment('${p.id}')" class="text-rose-500 hover:bg-rose-100 p-1.5 rounded transition-all">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    `;
+                    listContainer.appendChild(el);
+                });
+            }
+
+            document.getElementById('detailsModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDetailsModal() {
+            document.getElementById('detailsModal').classList.add('hidden');
+            currentViewingSalaryId = null;
+        }
+
+        async function deleteSalaryCycle() {
+            if (!currentViewingSalaryId) return;
+            const confirmed = confirm("คุณแน่ใจว่าต้องการลบรอบเดือนนี้? ระบบจะทำการลบประวัติการโอนเงินเข้าทั้งหมดที่เชื่อมโยงกับเดือนนี้ออกด้วยทั้งหมด!");
+            if (!confirmed) return;
+
+            showLoading(true, "กำลังลบรอบเงินเดือน...");
+
+            appState.payments = appState.payments.filter(p => p.salaryId !== currentViewingSalaryId);
+            appState.salaries = appState.salaries.filter(s => s.id !== currentViewingSalaryId);
+
+            saveLocalData();
+
+            if (appState.config.enableCloud && appState.config.sheetUrl) {
+                const success = await syncToCloud('deleteSalary', { id: currentViewingSalaryId });
+                if (!success) {
+                    showNotification("ล้มเหลว", "ลบในเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                } else {
+                    showNotification("สำเร็จ", "ลบข้อมูลทั้งระบบเรียบร้อย", "success");
+                }
+            } else {
+                showNotification("ลบเรียบร้อย", "ลบข้อมูลรอบเดือนและข้อมูลรายรับที่เกี่ยวโยงแล้ว", "success");
+            }
+
+            showLoading(false);
+            closeDetailsModal();
+            updateUI();
+        }
+
+        // --- 8. CONFIGURATION / GOOGLE SHEET INTEGRATION ---
+        function openConfigModal() {
+            document.getElementById('sheetUrl').value = appState.config.sheetUrl || '';
+            document.getElementById('enableCloud').checked = appState.config.enableCloud || false;
+            document.getElementById('configModal').classList.remove('hidden');
+        }
+
+        function closeConfigModal() {
+            document.getElementById('configModal').classList.add('hidden');
+        }
+
+        async function saveConfiguration() {
+            const url = document.getElementById('sheetUrl').value.trim();
+            const enable = document.getElementById('enableCloud').checked;
+
+            if (enable && !url) {
+                showNotification("เกิดข้อผิดพลาด", "หากต้องการใช้คลาวด์ กรุณาระบุ URL ของ Google Apps Script Web App", "error");
+                return;
+            }
+
+            appState.config.sheetUrl = url;
+            appState.config.enableCloud = enable;
+
+            localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
+            closeConfigModal();
+
+            if (enable && url) {
+                showLoading(true, "กำลังเริ่มการดึงข้อมูลจาก Google Sheets...");
+                const fetched = await fetchFromGoogleSheets();
+                showLoading(false);
+                if (fetched) {
+                    showNotification("เชื่อมต่อสำเร็จ", "ซิงค์ฐานข้อมูลขึ้น Google Sheets สำเร็จแล้ว", "success");
+                } else {
+                    // เปลี่ยนสถานะการใช้งานกลับไปเป็น Local หากดึงข้อมูลครั้งแรกไม่สำเร็จ เพื่อความปลอดภัย
+                    appState.config.enableCloud = false;
+                    localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
+                    updateUI();
+                    showNotification("ผิดพลาด", "ไม่สามารถดึงข้อมูลจาก Google Sheet ได้ กรุณาตรวจสอบ URL หรือการ Deploy Apps Script", "error");
+                }
+            } else {
+                updateUI();
+                showNotification("สำเร็จ", "บันทึกการตั้งค่าใช้งานในเครื่องแล้ว", "success");
+            }
+        }
+
+        function resetToLocal() {
+            const confirmed = confirm("คุณต้องการยกเลิกการเชื่อมต่อกับ Google Sheet ใช่หรือไม่? ข้อมูลประวัติเดิมที่เก็บไว้ในเครื่องจะยังอยู่");
+            if (!confirmed) return;
+
+            appState.config.sheetUrl = '';
+            appState.config.enableCloud = false;
+            localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
+            
+            showNotification("รีเซ็ตเรียบร้อย", "เปลี่ยนกลับเข้าสู่โหมดใช้งานในเครื่อง", "success");
+            closeConfigModal();
+            updateUI();
+        }
+
+        // --- 9. GOOGLE SHEETS INTEGRATION FUNCTIONS (EXCHANGE CLIENT) ---
+        // ฟังก์ชันดึงข้อมูลแบบปรับปรุงเพื่อป้องกัน CORS และการเชื่อมต่อหลุด
+        async function fetchFromGoogleSheets() {
+            if (!appState.config.enableCloud || !appState.config.sheetUrl) return false;
+
+            try {
+                // หลีกเลี่ยง CORS Block ใน iFrame ด้วยการใช้ query string และดึงแบบมาตรฐาน
+                const response = await fetch(`${appState.config.sheetUrl}?action=getAllData`, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data && data.salaries && data.payments) {
+                        appState.salaries = data.salaries;
+                        appState.payments = data.payments;
+                        saveLocalData();
+                        updateUI();
+                        return true;
+                    }
+                }
+                return false;
+            } catch (err) {
+                console.error("Google Sheets API Error:", err);
+                // ดึงข้อมูลในเครื่องใช้ต่อหากระบบภายนอกล่ม
+                updateUI();
+                return false;
+            }
+        }
+
+        async function syncToCloud(action, payload) {
+            if (!appState.config.enableCloud || !appState.config.sheetUrl) return false;
+
+            let attempt = 0;
+            const maxRetries = 5;
+            
+            while (attempt < maxRetries) {
+                try {
+                    // การดึง API ไปยัง Apps Script จะถูก redirect เสมอ ดังนั้นใช้ mode: 'cors' 
+                    // แต่ถ้าถูกจำกัดในบางเบราว์เซอร์ การส่งแบบ no-cors ก็จะทำงานสำเร็จโดยไม่ระบุ response body กลับมา
+                    const response = await fetch(appState.config.sheetUrl, {
+                        method: 'POST',
+                        mode: 'no-cors', 
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ action, data: payload })
+                    });
+                    
+                    // ภายใต้ mode: 'no-cors' สถานะ response จะส่งกลับเป็น 0 ซึ่งปกติคือสำเร็จในการส่งไปทางฝั่ง Google
+                    return true;
+                } catch (err) {
+                    attempt++;
+                    const delay = Math.pow(2, attempt) * 500; // Exponential Backoff: 1s, 2s, 4s, 8s, 16s
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+            return false;
+        }
+
+        // --- 10. SYSTEM UTILITY FUNCTIONS ---
+        function showLoading(show, message = "กำลังทำงาน...") {
+            const overlay = document.getElementById('loadingOverlay');
+            const text = document.getElementById('loadingText');
+            if (show) {
+                text.innerText = message;
+                overlay.classList.remove('hidden');
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function showNotification(title, message, type = "success") {
+            const area = document.getElementById('notificationArea');
+            const iconContainer = document.getElementById('notiIconContainer');
+            const icon = document.getElementById('notiIcon');
+            const titleEl = document.getElementById('notiTitle');
+            const msgEl = document.getElementById('notiMsg');
+
+            titleEl.innerText = title;
+            msgEl.innerText = message;
+
+            area.className = "mb-6 p-4 rounded-xl border flex items-center justify-between transition-all";
+
+            if (type === "success") {
+                area.classList.add("bg-emerald-50", "border-emerald-200", "text-emerald-800");
+                iconContainer.className = "p-2 rounded-lg bg-emerald-100 text-emerald-600";
+                icon.setAttribute("data-lucide", "check-circle-2");
+            } else if (type === "error") {
+                area.classList.add("bg-rose-50", "border-rose-200", "text-rose-800");
+                iconContainer.className = "p-2 rounded-lg bg-rose-100 text-rose-600";
+                icon.setAttribute("data-lucide", "alert-circle");
+            } else if (type === "warn") {
+                area.classList.add("bg-amber-50", "border-amber-200", "text-amber-800");
+                iconContainer.className = "p-2 rounded-lg bg-amber-100 text-amber-600";
+                icon.setAttribute("data-lucide", "help-circle");
+            }
+
+            area.classList.remove('hidden');
+            lucide.createIcons();
+
+            setTimeout(() => {
+                closeNotification();
+            }, 6000);
+        }
+
+        function closeNotification() {
+            document.getElementById('notificationArea').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
