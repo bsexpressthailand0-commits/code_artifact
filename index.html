@@ -485,12 +485,10 @@
             confirmActionCallback = null;
         }
 
-        // --- DATE & TIME ROBUST PARSERS (Fixes Timezone Shift and 1899-12-30 baseline Bug) ---
+        // --- DATE & TIME ROBUST PARSERS ---
         function parseLocalDate(dateString) {
             if (!dateString) return null;
             
-            // หากเป็นรูปแบบ ISO string ที่มี 'T' (เช่น ส่งมาจาก Google Sheets ในรูป 2026-07-01T17:00:00.000Z)
-            // ให้เบราว์เซอร์แปลงเป็นเวลาท้องถิ่นโดยอัตโนมัติ ซึ่งจะบวกกลับเป็นเขตเวลาประเทศไทยอย่างถูกต้อง
             if (typeof dateString === 'string' && dateString.includes('T')) {
                 const date = new Date(dateString);
                 if (!isNaN(date.getTime())) {
@@ -498,8 +496,6 @@
                 }
             }
             
-            // หากเป็นวันที่แบบ plain date "YYYY-MM-DD" ทั่วไปจากการกรอกในเครื่อง
-            // ให้แยกองค์ประกอบเพื่อสร้างเป็น Local Date โดยตรงเพื่อไม่ให้เกิดการเลื่อนของโซนเวลา
             const parts = String(dateString).split('T')[0].split('-');
             if (parts.length === 3) {
                 const year = parseInt(parts[0]);
@@ -550,6 +546,11 @@
                 appState.salaries = appState.salaries.map(s => {
                     return {
                         ...s,
+                        base: Number(s.base || 0),
+                        commission: Number(s.commission || 0),
+                        position: Number(s.position || 0),
+                        specialIncome: Number(s.specialIncome ?? s.special ?? s.special_income ?? 0),
+                        deduction: Number(s.deduction || 0),
                         month: formatToYearMonthInput(s.month)
                     };
                 });
@@ -559,7 +560,6 @@
         function formatThaiDate(dateString) {
             if (!dateString) return '';
             
-            // ดักจับค่า 1899-12-30 หรือ 1899-12-31 ซึ่งเป็นวันที่เริ่มต้นจำลองเวลาว่างของ Google Sheets
             if (typeof dateString === 'string' && (dateString.startsWith('1899-12-30') || dateString.startsWith('1899-12-31'))) {
                 return '';
             }
@@ -573,7 +573,6 @@
         function formatThaiTime(timeString) {
             if (!timeString) return '';
             
-            // ดักจับและแปลงรูปแบบเวลา 1899-12-30T03:17:56.000Z เป็น 10:17
             if (typeof timeString === 'string' && timeString.includes('T')) {
                 const date = new Date(timeString);
                 if (!isNaN(date.getTime())) {
@@ -583,7 +582,6 @@
                 }
             }
             
-            // ดักจับแบบ HH:MM หรือ HH:MM:SS ทั่วไป
             const matches = String(timeString).match(/^(\d{2}):(\d{2})/);
             if (matches) {
                 return `${matches[1]}:${matches[2]}`;
@@ -592,25 +590,24 @@
             return timeString;
         }
 
-        // --- CHRONOLOGICAL LEDGER LOGIC (ระบบคำนวณหักยอดจ่ายเกินสะสมอัตโนมัติ) ---
+        // --- CHRONOLOGICAL LEDGER LOGIC ---
         function getChronologicalLedger() {
-            // เรียงลำดับจากรอบเดือนเก่าไปใหม่สุด
             let sorted = [...appState.salaries].sort((a, b) => a.month.localeCompare(b.month));
             
             let ledger = [];
-            let runningCredit = 0; // ยอดเครดิตจ่ายเกินสะสมที่ยกยอดไปหักเดือนถัดไป
+            let runningCredit = 0; 
             
             sorted.forEach(s => {
                 const base = Number(s.base) || 0;
                 const comm = Number(s.commission) || 0;
                 const pos = Number(s.position) || 0;
+                const spec = Number(s.specialIncome ?? s.special ?? s.special_income) || 0;
                 const ded = Number(s.deduction) || 0;
                 
-                const originalExpected = base + comm + pos - ded;
+                const originalExpected = base + comm + pos + spec - ded;
                 const paymentsForThis = appState.payments.filter(p => p.salaryId === s.id);
                 const totalPaid = paymentsForThis.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
                 
-                // คำนวณเครดิตยกยอดมาลบเป้าหมายของเดือนนี้
                 const creditApplied = runningCredit;
                 const netExpected = originalExpected - creditApplied;
                 
@@ -618,7 +615,6 @@
                 let overpayment = 0;
                 
                 if (netExpected < 0) {
-                    // หากเครดิตยกมามีมากกว่ายอดรายเดือนทั้งหมด
                     remaining = 0;
                     overpayment = Math.abs(netExpected) + totalPaid;
                 } else {
@@ -631,13 +627,12 @@
                     }
                 }
                 
-                // บันทึกเครดิตสะสมเพื่อส่งต่อไปรอบเดือนถัดไป
                 runningCredit = overpayment;
                 
                 ledger.push({
                     ...s,
                     originalExpected,
-                    creditApplied, // ยอดปัดจากเดือนก่อนมาหักล้าง
+                    creditApplied,
                     netExpected: netExpected < 0 ? 0 : netExpected,
                     totalPaid,
                     remaining,
@@ -650,9 +645,9 @@
         }
 
         const demoSalaries = [
-            { id: "S-1", month: "2026-03", base: 17628.59, commission: 0, position: 0, deduction: 0, note: "มีนาคม จ่าย เม.ย." },
-            { id: "S-2", month: "2026-04", base: 18296.59, commission: 0, position: 0, deduction: 0, note: "เมษายน จ่าย พ.ค." },
-            { id: "S-3", month: "2026-05", base: 18296.59, commission: 0, position: 0, deduction: 0, note: "พฤษภาคม จ่าย มิ.ย." }
+            { id: "S-1", month: "2026-03", base: 17628.59, commission: 0, position: 0, specialIncome: 0, deduction: 0, note: "มีนาคม จ่าย เม.ย." },
+            { id: "S-2", month: "2026-04", base: 18296.59, commission: 0, position: 0, specialIncome: 0, deduction: 0, note: "เมษายน จ่าย พ.ค." },
+            { id: "S-3", month: "2026-05", base: 18296.59, commission: 0, position: 0, specialIncome: 0, deduction: 0, note: "พฤษภาคม จ่าย มิ.ย." }
         ];
 
         const demoPayments = [
@@ -774,7 +769,7 @@
                 base: { label: "เงินเดือนหลัก", badgeClass: "bg-blue-50 text-blue-700 border-blue-100" },
                 commission: { label: "ค่าคอมมิชชัน", badgeClass: "bg-purple-50 text-purple-700 border-purple-100" },
                 position: { label: "ค่าตำแหน่ง", badgeClass: "bg-amber-50 text-amber-700 border-amber-100" },
-                other: { label: "อื่นๆ/พิเศษ", badgeClass: "bg-slate-50 text-slate-700 border-slate-100" }
+                other: { label: "เงินพิเศษ/อื่นๆ", badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-100" }
             };
             const item = types[type] || { label: "เงินเดือนหลัก", badgeClass: "bg-blue-50 text-blue-700 border-blue-100" };
             return `<span class="inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-semibold ${item.badgeClass}">${item.label}</span>`;
@@ -987,7 +982,8 @@
                     document.getElementById('baseSalary').value = item.base;
                     document.getElementById('commission').value = item.commission || '';
                     document.getElementById('positionAllowance').value = item.position || '';
-                    document.getElementById('specialIncome').value = item.specialIncome || '';
+                    const specVal = item.specialIncome ?? item.special ?? item.special_income;
+                    document.getElementById('specialIncome').value = (specVal !== undefined && specVal !== null && specVal !== 0) ? specVal : '';
                     document.getElementById('deductionAmount').value = item.deduction || '';
                     document.getElementById('salaryNote').value = item.note || '';
                 }
@@ -1160,7 +1156,6 @@
         function viewSalaryDetails(salaryId) {
             currentViewingSalaryId = salaryId;
             
-            // หาข้อมูล Ledger ในลำดับเวลาปัจจุบัน
             const ledger = getChronologicalLedger();
             const item = ledger.find(s => s.id === salaryId);
             if (!item) return;
@@ -1177,15 +1172,19 @@
             const baseReceived = paymentsForThis.filter(p => p.type === 'base').reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
             const commReceived = paymentsForThis.filter(p => p.type === 'commission').reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
             const posReceived = paymentsForThis.filter(p => p.type === 'position').reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
-            const otherReceived = paymentsForThis.filter(p => p.type === 'other').reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+            const otherReceived = paymentsForThis.filter(p => p.type === 'other' || p.type === 'special' || p.type === 'specialIncome').reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
 
             const breakdownBody = document.getElementById('categoryBreakdownBody');
             breakdownBody.innerHTML = '';
 
+            const specExpected = Number(item.specialIncome ?? item.special ?? item.special_income) || 0;
+
+            // รวม 4 หมวดหมู่หลัก (รวม เงินพิเศษ / รายได้อื่นๆ)
             const categories = [
                 { name: 'เงินเดือนหลัก', expected: Number(item.base) || 0, received: baseReceived },
                 { name: 'ค่าคอมมิชชัน', expected: Number(item.commission) || 0, received: commReceived },
-                { name: 'ค่าตำแหน่ง', expected: Number(item.position) || 0, received: posReceived }
+                { name: 'ค่าตำแหน่ง', expected: Number(item.position) || 0, received: posReceived },
+                { name: 'เงินพิเศษ / รายได้อื่นๆ', expected: specExpected, received: otherReceived }
             ];
 
             categories.forEach(cat => {
@@ -1231,21 +1230,6 @@
                     <td class="py-2 px-3 text-right text-slate-400">-</td>
                     <td class="py-2 px-3 text-center">
                         <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-800">หักอัตโนมัติ</span>
-                    </td>
-                `;
-                breakdownBody.appendChild(tr);
-            }
-
-            if (otherReceived > 0) {
-                const tr = document.createElement('tr');
-                tr.className = "hover:bg-slate-50/50 bg-indigo-50/10 transition-colors";
-                tr.innerHTML = `
-                    <td class="py-2 px-3 font-semibold text-indigo-700">อื่นๆ / พิเศษ (นอกแผน)</td>
-                    <td class="py-2 px-3 text-right text-slate-400">-</td>
-                    <td class="py-2 px-3 text-right font-medium text-emerald-600">฿${otherReceived.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
-                    <td class="py-2 px-3 text-right text-slate-400">-</td>
-                    <td class="py-2 px-3 text-center">
-                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-600">โบนัส/พิเศษ</span>
                     </td>
                 `;
                 breakdownBody.appendChild(tr);
