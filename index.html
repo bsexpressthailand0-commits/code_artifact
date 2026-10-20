@@ -8,6 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS Client v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
         body {
@@ -16,6 +18,56 @@
     </style>
 </head>
 <body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <!-- SECURITY LOCK SCREEN OVERLAY -->
+    <div id="lockScreenOverlay" class="fixed inset-0 bg-slate-950 z-[100] flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl relative overflow-hidden">
+            <!-- Decorative Glow Background -->
+            <div class="absolute -top-16 -left-16 w-36 h-36 bg-indigo-500 rounded-full blur-3xl opacity-20 pointer-events-none"></div>
+            <div class="absolute -bottom-16 -right-16 w-36 h-36 bg-emerald-500 rounded-full blur-3xl opacity-20 pointer-events-none"></div>
+
+            <div class="inline-flex p-4 bg-indigo-950 border border-indigo-800/50 rounded-2xl text-indigo-400 mb-4 shadow-inner">
+                <i data-lucide="shield-check" class="h-10 w-10"></i>
+            </div>
+            
+            <h2 class="text-xl font-bold text-white mb-1 tracking-wide">SalaryTracker Pro</h2>
+            <p class="text-xs text-slate-400 mb-6">ระบบความปลอดภัยส่วนบุคคล<br>กรุณากรอกรหัสผ่านเพื่อเข้าใช้งาน</p>
+
+            <form onsubmit="handleUnlock(event)" class="space-y-4">
+                <div class="relative">
+                    <input 
+                        type="password" 
+                        id="passcodeInput" 
+                        maxlength="16"
+                        autofocus
+                        placeholder="กรอกรหัสผ่าน" 
+                        class="w-full text-center tracking-widest text-lg font-mono bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+                    >
+                    <button 
+                        type="button" 
+                        onclick="togglePasscodeVisibility()" 
+                        class="absolute right-3 top-3.5 text-slate-400 hover:text-slate-200 transition-colors"
+                        title="แสดง/ซ่อนรหัส"
+                    >
+                        <i id="passcodeEyeIcon" data-lucide="eye" class="h-5 w-5"></i>
+                    </button>
+                </div>
+
+                <div id="passcodeError" class="text-xs text-rose-400 font-semibold hidden flex items-center justify-center space-x-1">
+                    <i data-lucide="alert-circle" class="h-3.5 w-3.5"></i>
+                    <span>รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง</span>
+                </div>
+
+                <button 
+                    type="submit" 
+                    class="w-full py-3 px-4 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold rounded-xl text-sm transition-all shadow-lg shadow-indigo-600/30 flex items-center justify-center space-x-2"
+                >
+                    <i data-lucide="key" class="h-4 w-4"></i>
+                    <span>เข้าสู่ระบบ</span>
+                </button>
+            </form>
+        </div>
+    </div>
 
     <!-- NAVIGATION BAR -->
     <nav class="bg-indigo-600 text-white shadow-md sticky top-0 z-40">
@@ -34,6 +86,9 @@
                     </span>
                     <button onclick="openConfigModal()" class="p-2 hover:bg-indigo-700 rounded-full transition-colors" title="ตั้งค่าการเชื่อมต่อ">
                         <i data-lucide="settings" class="h-5 w-5"></i>
+                    </button>
+                    <button onclick="lockScreen()" class="p-2 hover:bg-indigo-700 rounded-full transition-colors text-indigo-200 hover:text-white" title="ล็อกหน้าจอ">
+                        <i data-lucide="lock" class="h-5 w-5"></i>
                     </button>
                 </div>
             </div>
@@ -325,48 +380,158 @@
         </div>
     </div>
 
-    <!-- MODAL 3: Config Google Sheets Link -->
+    <!-- MODAL 3: Config Database Link (Supabase & Google Sheets) -->
     <div id="configModal" class="fixed inset-0 bg-slate-900 bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
-        <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-xl transform transition-all">
+        <div class="bg-white rounded-2xl w-full max-w-xl p-6 shadow-xl transform transition-all max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
                 <div class="flex items-center space-x-2 text-indigo-600">
-                    <i data-lucide="sheet" class="h-5 w-5"></i>
-                    <h3 class="text-lg font-bold text-slate-900">ตั้งค่าระบบฐานข้อมูล Google Sheets</h3>
+                    <i data-lucide="database" class="h-5 w-5"></i>
+                    <h3 class="text-lg font-bold text-slate-900">ตั้งค่าระบบฐานข้อมูลคลาวด์</h3>
                 </div>
                 <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600">
                     <i data-lucide="x" class="h-6 w-6"></i>
                 </button>
             </div>
+
+            <!-- Provider Selection Tabs -->
+            <div class="flex rounded-xl bg-slate-100 p-1 mb-4">
+                <button type="button" id="tabSupabaseBtn" onclick="switchDbTab('supabase')" class="flex-1 py-2 rounded-lg font-bold text-xs transition-all flex items-center justify-center space-x-2 bg-white text-indigo-600 shadow-sm">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M21.362 9.354H12V.396a.396.396 0 0 0-.716-.233L2.2 12.062a.792.792 0 0 0 .616 1.272H12v8.958a.396.396 0 0 0 .716.233l9.084-11.899a.792.792 0 0 0-.438-1.272z" fill="#3ECF8E"/></svg>
+                    <span>Supabase (แนะนำ ⚡ เรียลไทม์)</span>
+                </button>
+                <button type="button" id="tabSheetsBtn" onclick="switchDbTab('sheet')" class="flex-1 py-2 rounded-lg font-semibold text-xs text-slate-600 hover:text-slate-900 transition-all flex items-center justify-center space-x-1.5">
+                    <i data-lucide="sheet" class="h-4 w-4 text-emerald-600"></i>
+                    <span>Google Sheets</span>
+                </button>
+            </div>
             
             <div class="space-y-4 text-sm">
-                <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4 text-xs text-indigo-900 space-y-2">
-                    <p class="font-bold">💡 คำแนะนำการเปิดใช้ฐานข้อมูล Google Sheet:</p>
-                    <ol class="list-decimal pl-4 space-y-1">
-                        <li>สร้าง Google Sheet ขึ้นมา 1 ไฟล์</li>
-                        <li>นำโค้ด Google Apps Script ไปวางใน <b>ส่วนขยาย > Apps Script</b></li>
-                        <li>กด "ทำให้ใช้งานได้ (Deploy)" เป็นเว็บแอปพลิเคชัน (เลือกสิทธิ์ให้ทุกคนสามารถเข้าถึงได้)</li>
-                        <li>นำ URL ที่ได้มาวางที่ช่องด้านล่างนี้ ระบบจะทำการซิงค์ข้อมูลจริงทันที</li>
-                    </ol>
+                <!-- PANEL 1: Supabase Configuration -->
+                <div id="panelSupabase" class="space-y-4">
+                    <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-4 text-xs text-emerald-950 space-y-2">
+                        <div class="flex items-center space-x-2 font-bold text-emerald-800">
+                            <i data-lucide="sparkles" class="h-4 w-4 text-emerald-600"></i>
+                            <span>วิธีเชื่อมต่อกับ Supabase ใน 2 ขั้นตอน:</span>
+                        </div>
+                        <ol class="list-decimal pl-4 space-y-1 text-emerald-900">
+                            <li>สร้างโปรเจกต์ที่ <a href="https://supabase.com" target="_blank" class="underline font-semibold text-emerald-700">supabase.com</a> แล้วไปที่ <b>SQL Editor</b> รันคำสั่ง SQL สร้างตาราง</li>
+                            <li>ไปที่ <b>Project Settings > API</b> แล้วคัดลอก <b>Project URL</b> และ <b>anon / public key</b> มาวางด้านล่าง</li>
+                        </ol>
+                        <div class="pt-2 flex flex-wrap gap-2">
+                            <button type="button" onclick="copySupabaseSQL()" class="inline-flex items-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-sm transition-colors">
+                                <i data-lucide="copy" class="h-3.5 w-3.5 mr-1.5"></i> คัดลอก SQL สร้างตาราง
+                            </button>
+                            <button type="button" onclick="toggleSqlPreview()" class="inline-flex items-center px-3 py-1.5 bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 rounded-lg font-semibold text-xs transition-colors">
+                                <i data-lucide="code" class="h-3.5 w-3.5 mr-1.5"></i> ดูตัวอย่าง SQL
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SQL Preview Box (Collapsible) -->
+                    <div id="sqlPreviewBox" class="hidden bg-slate-900 text-slate-100 rounded-xl p-3 text-xs font-mono overflow-x-auto max-h-48 border border-slate-700 relative">
+                        <pre id="sqlText" class="text-[11px] leading-relaxed">-- ตารางรอบเงินเดือน
+CREATE TABLE IF NOT EXISTS salaries (
+  id TEXT PRIMARY KEY,
+  month TEXT NOT NULL,
+  base NUMERIC DEFAULT 0,
+  commission NUMERIC DEFAULT 0,
+  position NUMERIC DEFAULT 0,
+  special_income NUMERIC DEFAULT 0,
+  deduction NUMERIC DEFAULT 0,
+  note TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ตารางประวัติการรับเงิน
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY,
+  salary_id TEXT REFERENCES salaries(id) ON DELETE CASCADE,
+  amount NUMERIC DEFAULT 0,
+  date TEXT NOT NULL,
+  time TEXT,
+  type TEXT DEFAULT 'base',
+  note TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- เปิด RLS อนุญาต Anon Key
+ALTER TABLE salaries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public salaries" ON salaries FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Public payments" ON payments FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+-- เปิด Realtime
+ALTER PUBLICATION supabase_realtime ADD TABLE salaries;
+ALTER PUBLICATION supabase_realtime ADD TABLE payments;</pre>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                            Supabase Project URL <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="url" id="supabaseUrl" placeholder="https://your-project-id.supabase.co" class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-mono text-xs">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                            Supabase Anon / Public API Key <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="password" id="supabaseAnonKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-mono text-xs">
+                    </div>
+
+                    <div class="space-y-2 pt-1">
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="enableSupabase" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                            <label for="enableSupabase" class="text-xs text-slate-700 font-medium">เปิดใช้งานฐานข้อมูล Supabase คลาวด์</label>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="enableRealtime" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                            <label for="enableRealtime" class="text-xs text-slate-600 font-medium">เปิดระบบ Realtime Sync (อัปเดตข้อมูลอัตโนมัติทันทีเมื่อมีการแก้ไข)</label>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center space-x-2 pt-1">
+                        <button type="button" onclick="testSupabaseConnection()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs transition-colors flex items-center">
+                            <i data-lucide="activity" class="h-3.5 w-3.5 mr-1.5 text-indigo-600"></i> ทดสอบการเชื่อมต่อ
+                        </button>
+                        <button type="button" onclick="syncLocalToSupabase()" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-lg text-xs transition-colors flex items-center">
+                            <i data-lucide="upload-cloud" class="h-3.5 w-3.5 mr-1.5 text-indigo-600"></i> อัปโหลดข้อมูลในเครื่องขึ้น Supabase
+                        </button>
+                    </div>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Google Apps Script Web App URL</label>
-                    <input type="url" id="sheetUrl" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                <!-- PANEL 2: Google Sheets Configuration -->
+                <div id="panelSheets" class="hidden space-y-4">
+                    <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4 text-xs text-indigo-900 space-y-2">
+                        <p class="font-bold">💡 คำแนะนำการเปิดใช้ฐานข้อมูล Google Sheet:</p>
+                        <ol class="list-decimal pl-4 space-y-1">
+                            <li>สร้าง Google Sheet ขึ้นมา 1 ไฟล์</li>
+                            <li>นำโค้ด Google Apps Script ไปวางใน <b>ส่วนขยาย > Apps Script</b></li>
+                            <li>กด "ทำให้ใช้งานได้ (Deploy)" เป็นเว็บแอปพลิเคชัน (เลือกสิทธิ์ให้ทุกคนสามารถเข้าถึงได้)</li>
+                            <li>นำ URL ที่ได้มาวางที่ช่องด้านล่างนี้</li>
+                        </ol>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Google Apps Script Web App URL</label>
+                        <input type="url" id="sheetUrl" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-200 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-mono text-xs">
+                    </div>
+
+                    <div class="flex items-center space-x-2 pt-2">
+                        <input type="checkbox" id="enableCloud" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
+                        <label for="enableCloud" class="text-xs text-slate-600 font-medium">เปิดใช้งานการเชื่อมต่อคลาวด์ Google Sheet</label>
+                    </div>
                 </div>
 
-                <div class="flex items-center space-x-2 pt-2">
-                    <input type="checkbox" id="enableCloud" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4">
-                    <label for="enableCloud" class="text-xs text-slate-600 font-medium">เปิดใช้งานการเชื่อมต่อคลาวด์ Google Sheet (หากปิด จะทำงานในเครื่องของคุณผ่าน LocalStorage)</label>
-                </div>
-
+                <!-- Footer Buttons -->
                 <div class="flex justify-between items-center pt-4 border-t border-slate-100">
                     <button type="button" onclick="resetToLocal()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded-lg text-xs transition-colors">
-                        ล้างข้อมูล / รีเซ็ตเป็นโหมดจำลองในเครื่อง
+                        รีเซ็ตเป็นโหมดจำลองในเครื่อง
                     </button>
                     <div class="flex space-x-2">
                         <button type="button" onclick="closeConfigModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-xs transition-colors">ยกเลิก</button>
-                        <button type="button" onclick="saveConfiguration()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center">
-                            <i data-lucide="check" class="h-4 w-4 mr-1"></i> เชื่อมต่อระบบ
+                        <button type="button" onclick="saveConfiguration()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center shadow-md">
+                            <i data-lucide="check" class="h-4 w-4 mr-1.5"></i> บันทึกและเชื่อมต่อ
                         </button>
                     </div>
                 </div>
@@ -459,16 +624,114 @@
 
     <!-- MAIN JAVASCRIPT LOGIC -->
     <script>
+        // --- SECURITY / AUTHENTICATION ---
+        const SECRET_PIN = "00291039";
+
+        function checkAuth() {
+            const isAuth = sessionStorage.getItem('salary_tracker_auth');
+            const overlay = document.getElementById('lockScreenOverlay');
+            if (isAuth === 'true') {
+                if (overlay) overlay.classList.add('hidden');
+            } else {
+                if (overlay) {
+                    overlay.classList.remove('hidden');
+                    const input = document.getElementById('passcodeInput');
+                    if (input) {
+                        input.value = '';
+                        setTimeout(() => input.focus(), 150);
+                    }
+                }
+            }
+        }
+
+        function handleUnlock(e) {
+            e.preventDefault();
+            const input = document.getElementById('passcodeInput');
+            const error = document.getElementById('passcodeError');
+            const val = input.value.trim();
+
+            if (val === SECRET_PIN) {
+                sessionStorage.setItem('salary_tracker_auth', 'true');
+                const overlay = document.getElementById('lockScreenOverlay');
+                overlay.classList.add('hidden');
+                if (error) error.classList.add('hidden');
+                showNotification("ยินดีต้อนรับ", "ปลดล็อกหน้าจอสำเร็จ เข้าสู่ระบบเรียบร้อยแล้ว", "success");
+            } else {
+                if (error) {
+                    error.classList.remove('hidden');
+                    lucide.createIcons();
+                }
+                input.value = '';
+                input.focus();
+                
+                // Shake visual feedback
+                const box = input.closest('form');
+                if (box) {
+                    box.classList.add('animate-pulse');
+                    setTimeout(() => box.classList.remove('animate-pulse'), 400);
+                }
+            }
+        }
+
+        function togglePasscodeVisibility() {
+            const input = document.getElementById('passcodeInput');
+            const icon = document.getElementById('passcodeEyeIcon');
+            if (!input || !icon) return;
+
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.setAttribute('data-lucide', 'eye-off');
+            } else {
+                input.type = 'password';
+                icon.setAttribute('data-lucide', 'eye');
+            }
+            lucide.createIcons();
+        }
+
+        function lockScreen() {
+            sessionStorage.removeItem('salary_tracker_auth');
+            checkAuth();
+            showNotification("ล็อกหน้าจอ", "ออกจากระบบเรียบร้อยแล้ว", "warn");
+        }
+
         // --- 1. CONFIGURATION & STATE MANAGEMENT ---
+        const DEFAULT_SUPABASE_URL = 'https://dysgfmgtjgifitbizbfz.supabase.co';
+        const DEFAULT_SUPABASE_KEY = 'sb_publishable_0_Sk4QWRe68qBMnsUOwvdg_tCpGUwZE';
+
         let appState = {
             salaries: [],
             payments: [],
             config: {
+                provider: 'supabase', // 'supabase' | 'sheet' | 'local'
+                supabaseUrl: DEFAULT_SUPABASE_URL,
+                supabaseAnonKey: DEFAULT_SUPABASE_KEY,
+                enableSupabase: true,
+                enableRealtime: true,
                 sheetUrl: 'https://script.google.com/macros/s/AKfycbxXYhJfQ0fwyDDpm6AriAiv8TLU6RRtLi7pujhC9hNAqrekKuttCk2PWVNtmdur-lzC/exec',
-                enableCloud: true
+                enableCloud: false
             },
             currentFilter: 'all' // all, incomplete, completed
         };
+
+        let supabaseClient = null;
+        let supabaseRealtimeChannel = null;
+        let supabaseConnStatus = 'idle'; // 'connected', 'error', 'connecting', 'idle'
+
+        function isCloudEnabled() {
+            if (appState.config.provider === 'supabase') {
+                return Boolean(appState.config.enableSupabase && appState.config.supabaseUrl && appState.config.supabaseAnonKey);
+            }
+            if (appState.config.provider === 'sheet') {
+                return Boolean(appState.config.enableCloud && appState.config.sheetUrl);
+            }
+            return false;
+        }
+
+        function getProviderName() {
+            if (appState.config.provider === 'supabase') return 'Supabase';
+            if (appState.config.provider === 'sheet') return 'Google Sheet';
+            return 'คลาวด์';
+        }
 
         // --- Custom Confirmation Handlers ---
         let confirmActionCallback = null;
@@ -551,7 +814,21 @@
                         position: Number(s.position || 0),
                         specialIncome: Number(s.specialIncome ?? s.special ?? s.special_income ?? 0),
                         deduction: Number(s.deduction || 0),
-                        month: formatToYearMonthInput(s.month)
+                        month: formatToYearMonthInput(s.month),
+                        note: s.note || ''
+                    };
+                });
+            }
+            if (appState.payments && Array.isArray(appState.payments)) {
+                appState.payments = appState.payments.map(p => {
+                    return {
+                        ...p,
+                        salaryId: p.salaryId || p.salary_id,
+                        amount: Number(p.amount || 0),
+                        date: p.date ? String(p.date).split('T')[0] : '',
+                        time: p.time ? formatThaiTime(p.time) : '',
+                        type: p.type || 'base',
+                        note: p.note || ''
                     };
                 });
             }
@@ -645,25 +922,462 @@
         }
 
         const demoSalaries = [
-            { id: "S-1", month: "2026-03", base: 17628.59, commission: 0, position: 0, specialIncome: 0, deduction: 0, note: "มีนาคม จ่าย เม.ย." },
-            { id: "S-2", month: "2026-04", base: 18296.59, commission: 0, position: 0, specialIncome: 0, deduction: 0, note: "เมษายน จ่าย พ.ค." },
-            { id: "S-3", month: "2026-05", base: 18296.59, commission: 0, position: 0, specialIncome: 0, deduction: 0, note: "พฤษภาคม จ่าย มิ.ย." }
-        ];
+          {
+                    "id": "S-1781337536905",
+                    "month": "2026-03",
+                    "base": 22000,
+                    "commission": 1015.55,
+                    "position": 4750,
+                    "specialIncome": 1051.59,
+                    "deduction": 3923,
+                    "note": "701.24+314.31"
+          },
+          {
+                    "id": "S-1781337966088",
+                    "month": "2026-04",
+                    "base": 22000,
+                    "commission": 0,
+                    "position": 4750,
+                    "specialIncome": 1051.59,
+                    "deduction": 3255,
+                    "note": ""
+          },
+          {
+                    "id": "S-1781338040112",
+                    "month": "2026-05",
+                    "base": 22000,
+                    "commission": 168.74,
+                    "position": 4750,
+                    "specialIncome": 1051.59,
+                    "deduction": 3255,
+                    "note": ""
+          },
+          {
+                    "id": "S-1783157646965",
+                    "month": "2026-06",
+                    "base": 22000,
+                    "commission": 539.2,
+                    "position": 4750,
+                    "specialIncome": 1051.59,
+                    "deduction": 975,
+                    "note": ""
+          },
+          {
+                    "id": "S-1785825424114",
+                    "month": "2026-07",
+                    "base": 22000,
+                    "commission": 703.91,
+                    "position": 4750,
+                    "specialIncome": 1051.59,
+                    "deduction": 1641,
+                    "note": "งวด 1/8 9,955.30 | 15/8 9,955.30 (งวด 25/8 6,250.00 รอจ่าย 25 ส.ค.)"
+          },
+          {
+                    "id": "S-1788251919577",
+                    "month": "2026-08",
+                    "base": 22000,
+                    "commission": 0,
+                    "position": 4750,
+                    "specialIncome": 1051.59,
+                    "deduction": 1641,
+                    "note": ""
+          },
+          {
+                    "id": "S-1791624234259",
+                    "month": "2026-09",
+                    "base": 22000,
+                    "commission": 0,
+                    "position": 4750,
+                    "specialIncome": 1051.59,
+                    "deduction": 1643,
+                    "note": ""
+          }
+];
 
         const demoPayments = [
-            { id: "P-1", salaryId: "S-1", amount: 1515.30, date: "2026-04-02", time: "10:00", type: "base", note: "สมพร" },
-            { id: "P-2", salaryId: "S-1", amount: 5000.00, date: "2026-04-03", time: "11:00", type: "commission", note: "ตุ๋ม โอนให้เชน (ไปจ่ายค่าคอม)" },
-            { id: "P-3", salaryId: "S-1", amount: 2299.00, date: "2026-04-07", time: "12:00", type: "base", note: "สมพร" },
-            { id: "P-4", salaryId: "S-1", amount: 1500.00, date: "2026-04-27", time: "13:00", type: "base", note: "สมพร" },
-            { id: "P-5", salaryId: "S-1", amount: 4500.00, date: "2026-05-08", time: "14:00", type: "base", note: "สมพร" },
-            { id: "P-6", salaryId: "S-1", amount: 2814.30, date: "2026-05-13", time: "15:00", type: "base", note: "สมพร" },
-            { id: "P-7", salaryId: "S-1", amount: 2500.00, date: "2026-05-14", time: "16:00", type: "base", note: "สมพร" },
-            { id: "P-8", salaryId: "S-1", amount: 2814.30, date: "2026-05-22", time: "17:00", type: "base", note: "สมพร" },
-            { id: "P-9", salaryId: "S-1", amount: 3000.00, date: "2026-06-06", time: "18:00", type: "base", note: "สมพร" }
-        ];
+          {
+                    "id": "P-1781337570314",
+                    "salaryId": "S-1781337536905",
+                    "amount": 1515.3,
+                    "date": "2026-04-02",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781337618721",
+                    "salaryId": "S-1781337536905",
+                    "amount": 2299,
+                    "date": "2026-04-09",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781337632616",
+                    "salaryId": "S-1781337536905",
+                    "amount": 1500,
+                    "date": "2026-04-27",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781337644977",
+                    "salaryId": "S-1781337536905",
+                    "amount": 4500,
+                    "date": "2026-05-08",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781337661361",
+                    "salaryId": "S-1781337536905",
+                    "amount": 2814.3,
+                    "date": "2026-05-13",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781337675096",
+                    "salaryId": "S-1781337536905",
+                    "amount": 2500,
+                    "date": "2026-05-14",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781337691616",
+                    "salaryId": "S-1781337536905",
+                    "amount": 2814.3,
+                    "date": "2026-05-21",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781337706409",
+                    "salaryId": "S-1781337536905",
+                    "amount": 3000,
+                    "date": "2026-06-06",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781515748408",
+                    "salaryId": "S-1781337536905",
+                    "amount": 5000,
+                    "date": "2026-04-03",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781590416662",
+                    "salaryId": "S-1781337966088",
+                    "amount": 2000,
+                    "date": "2026-06-08",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781590443793",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1000,
+                    "date": "2026-06-10",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781590486507",
+                    "salaryId": "S-1781337966088",
+                    "amount": 2500,
+                    "date": "2026-06-10",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781590511071",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1500,
+                    "date": "2026-06-12",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781590559118",
+                    "salaryId": "S-1781337966088",
+                    "amount": 2000,
+                    "date": "2026-06-16",
+                    "time": "10:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1781597398159",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1000,
+                    "date": "2026-06-16",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1782190100469",
+                    "salaryId": "S-1781337966088",
+                    "amount": 2500,
+                    "date": "2026-06-23",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1783072746050",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1000,
+                    "date": "2026-07-02",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1783161993747",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1000,
+                    "date": "2026-07-04",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1783583328907",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1000,
+                    "date": "2026-07-09",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1784196099898",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1000,
+                    "date": "2026-07-16",
+                    "time": "10:00",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1784216501338",
+                    "salaryId": "S-1781337966088",
+                    "amount": 2000,
+                    "date": "2026-07-16",
+                    "time": "22:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1784731012038",
+                    "salaryId": "S-1781337966088",
+                    "amount": 2000,
+                    "date": "2026-07-22",
+                    "time": "21:00",
+                    "type": "base",
+                    "note": ""
+          },
+          {
+                    "id": "P-1785580439713",
+                    "salaryId": "S-1781337966088",
+                    "amount": 2000,
+                    "date": "2026-08-01",
+                    "time": "17:29",
+                    "type": "position",
+                    "note": ""
+          },
+          {
+                    "id": "P-1785748260364",
+                    "salaryId": "S-1781338040112",
+                    "amount": 5000,
+                    "date": "2026-08-03",
+                    "time": "16:00",
+                    "type": "position",
+                    "note": "พี่ตุ่มโอให้"
+          },
+          {
+                    "id": "P-1785765453445",
+                    "salaryId": "S-1781338040112",
+                    "amount": 3000,
+                    "date": "2026-08-03",
+                    "time": "20:00",
+                    "type": "base",
+                    "note": "หจก.โอนมา"
+          },
+          {
+                    "id": "P-1785898944127",
+                    "salaryId": "S-1781337966088",
+                    "amount": 1500,
+                    "date": "2026-08-04",
+                    "time": "20:18",
+                    "type": "base",
+                    "note": "หจก.บีเอส"
+          },
+          {
+                    "id": "P-1785946510824",
+                    "salaryId": "S-1781338040112",
+                    "amount": 1500,
+                    "date": "2026-08-05",
+                    "time": "22:21",
+                    "type": "base",
+                    "note": "หจก.บีเอส"
+          },
+          {
+                    "id": "P-1786551897361",
+                    "salaryId": "S-1781338040112",
+                    "amount": 2000,
+                    "date": "2026-08-12",
+                    "time": "22:35",
+                    "type": "base",
+                    "note": "หจก.บีเอส"
+          },
+          {
+                    "id": "P-1786608919534",
+                    "salaryId": "S-1781338040112",
+                    "amount": 5000,
+                    "date": "2026-08-13",
+                    "time": "13:21",
+                    "type": "position",
+                    "note": "เฮียโอนมา บีเอสเอ็กเพรส"
+          },
+          {
+                    "id": "P-1786971702876",
+                    "salaryId": "S-1781338040112",
+                    "amount": 4000,
+                    "date": "2026-08-17",
+                    "time": "17:50",
+                    "type": "position",
+                    "note": "เฮียโอน บีเอสเอ็กเพรส"
+          },
+          {
+                    "id": "P-1787285239421",
+                    "salaryId": "S-1781338040112",
+                    "amount": 1300,
+                    "date": "2026-08-20",
+                    "time": "22:39",
+                    "type": "base",
+                    "note": "หจก.โอน"
+          },
+          {
+                    "id": "P-1788508585277",
+                    "salaryId": "S-1781338040112",
+                    "amount": 5000,
+                    "date": "2026-09-04",
+                    "time": "14:45",
+                    "type": "base",
+                    "note": "หจก.บีเอส"
+          },
+          {
+                    "id": "P-1789014433205",
+                    "salaryId": "S-1783157646965",
+                    "amount": 5000,
+                    "date": "2026-09-10",
+                    "time": "11:21",
+                    "type": "position",
+                    "note": "เฮียโอน"
+          },
+          {
+                    "id": "P-1789372505562",
+                    "salaryId": "S-1783157646965",
+                    "amount": 2000,
+                    "date": "2026-09-14",
+                    "time": "14:32",
+                    "type": "position",
+                    "note": "เฮียโอน กสิกร"
+          },
+          {
+                    "id": "P-1789487113151",
+                    "salaryId": "S-1783157646965",
+                    "amount": 1400,
+                    "date": "2026-09-15",
+                    "time": "22:43",
+                    "type": "base",
+                    "note": "หจก.โอน"
+          },
+          {
+                    "id": "P-1789705475440",
+                    "salaryId": "S-1783157646965",
+                    "amount": 1000,
+                    "date": "2026-09-17",
+                    "time": "22:38",
+                    "type": "base",
+                    "note": "หจก."
+          },
+          {
+                    "id": "P-1790041593019",
+                    "salaryId": "S-1783157646965",
+                    "amount": 5000,
+                    "date": "2026-09-21",
+                    "time": "19:21",
+                    "type": "position",
+                    "note": "เฮียโอน"
+          },
+          {
+                    "id": "P-1790227110321",
+                    "salaryId": "S-1783157646965",
+                    "amount": 2000,
+                    "date": "2026-09-24",
+                    "time": "17:03",
+                    "type": "base",
+                    "note": "หจก.บีเอส"
+          },
+          {
+                    "id": "P-1791624586502",
+                    "salaryId": "S-1783157646965",
+                    "amount": 5000,
+                    "date": "2026-10-10",
+                    "time": "15:41",
+                    "type": "commission",
+                    "note": "เฮียโอน"
+          },
+          {
+                    "id": "P-1791624772548",
+                    "salaryId": "S-1783157646965",
+                    "amount": 5000,
+                    "date": "2026-10-06",
+                    "time": "17:27",
+                    "type": "commission",
+                    "note": "เฮียโอน"
+          },
+          {
+                    "id": "P-1791624863913",
+                    "salaryId": "S-1785825424114",
+                    "amount": 1600,
+                    "date": "2026-09-25",
+                    "time": "22:46",
+                    "type": "base",
+                    "note": "หจก.โอน"
+          },
+          {
+                    "id": "P-1792123608471",
+                    "salaryId": "S-1785825424114",
+                    "amount": 5000,
+                    "date": "2026-10-16",
+                    "time": "19:13",
+                    "type": "base",
+                    "note": "เฮียโอน"
+          }
+];
 
         // --- 2. INITIALIZATION ---
-        window.onload = function() {
+        window.onload = async function() {
+            checkAuth();
             loadConfig();
             loadLocalData();
 
@@ -673,8 +1387,13 @@
                 closeConfirmModal();
             });
             
-            if (appState.config.enableCloud && appState.config.sheetUrl) {
-                fetchFromGoogleSheets();
+            if (appState.config.provider === 'supabase' && appState.config.enableSupabase && appState.config.supabaseUrl && appState.config.supabaseAnonKey) {
+                showLoading(true, "กำลังเชื่อมต่อกับ Supabase...");
+                initSupabase();
+                await fetchFromSupabase(true);
+                showLoading(false);
+            } else if (appState.config.provider === 'sheet' && appState.config.enableCloud && appState.config.sheetUrl) {
+                await fetchFromGoogleSheets();
             } else {
                 updateUI();
             }
@@ -691,12 +1410,20 @@
         function loadConfig() {
             const savedConfig = localStorage.getItem('salary_tracker_config');
             if (savedConfig) {
-                appState.config = JSON.parse(savedConfig);
+                try {
+                    const parsed = JSON.parse(savedConfig);
+                    appState.config = { ...appState.config, ...parsed };
+                } catch (e) {
+                    console.error("Config parse error:", e);
+                }
             }
             
-            if (!savedConfig || !appState.config.sheetUrl) {
-                appState.config.sheetUrl = 'https://script.google.com/macros/s/AKfycbxXYhJfQ0fwyDDpm6AriAiv8TLU6RRtLi7pujhC9hNAqrekKuttCk2PWVNtmdur-lzC/exec';
-                appState.config.enableCloud = true;
+            // ตั้งค่าเริ่มต้นของ Supabase หากยังไม่มี
+            if (!appState.config.supabaseUrl) {
+                appState.config.supabaseUrl = DEFAULT_SUPABASE_URL;
+                appState.config.supabaseAnonKey = DEFAULT_SUPABASE_KEY;
+                appState.config.provider = 'supabase';
+                appState.config.enableSupabase = true;
                 localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
             }
         }
@@ -706,8 +1433,16 @@
             const savedPayments = localStorage.getItem('salary_tracker_payments');
 
             if (savedSalaries && savedPayments) {
-                appState.salaries = JSON.parse(savedSalaries);
-                appState.payments = JSON.parse(savedPayments);
+                const parsedSal = JSON.parse(savedSalaries);
+                const parsedPay = JSON.parse(savedPayments);
+                // If old demo data was saved (less than or equal to 3 cycles), upgrade to full data
+                if (parsedSal.length <= 3 && parsedSal.some(s => s.id === 'S-1')) {
+                    appState.salaries = [...demoSalaries];
+                    appState.payments = [...demoPayments];
+                } else {
+                    appState.salaries = parsedSal;
+                    appState.payments = parsedPay;
+                }
                 normalizeData();
             } else {
                 appState.salaries = [...demoSalaries];
@@ -955,17 +1690,40 @@
 
         function updateConnectionBadge() {
             const badge = document.getElementById('syncStatus');
-            if (appState.config.enableCloud && appState.config.sheetUrl) {
-                badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800";
+            if (!badge) return;
+
+            if (appState.config.provider === 'supabase' && appState.config.enableSupabase) {
+                if (supabaseConnStatus === 'connected') {
+                    const realtimeIcon = appState.config.enableRealtime ? ' ⚡ Realtime' : '';
+                    badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 shadow-sm";
+                    badge.innerHTML = `
+                        <span class="w-2 h-2 mr-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
+                        Supabase ออนไลน์${realtimeIcon}
+                    `;
+                } else if (supabaseConnStatus === 'error') {
+                    badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 shadow-sm";
+                    badge.innerHTML = `
+                        <span class="w-2 h-2 mr-1.5 bg-rose-500 rounded-full"></span>
+                        Supabase: เชื่อมต่อมีปัญหา
+                    `;
+                } else {
+                    badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 shadow-sm";
+                    badge.innerHTML = `
+                        <span class="w-2 h-2 mr-1.5 bg-sky-500 rounded-full animate-pulse"></span>
+                        Supabase: กำลังเชื่อมต่อ...
+                    `;
+                }
+            } else if (appState.config.provider === 'sheet' && appState.config.enableCloud && appState.config.sheetUrl) {
+                badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 shadow-sm";
                 badge.innerHTML = `
                     <span class="w-2 h-2 mr-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
-                    เชื่อมต่อคลาวด์ Google Sheet แล้ว
+                    Google Sheets ออนไลน์
                 `;
             } else {
                 badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800";
                 badge.innerHTML = `
-                    <span class="w-2 h-2 mr-1.5 bg-amber-500 rounded-full animate-pulse"></span>
-                    โหมดจำลอง (ยังไม่ได้เชื่อมต่อ Google Sheet)
+                    <span class="w-2 h-2 mr-1.5 bg-amber-500 rounded-full"></span>
+                    โหมดเครื่อง (LocalStorage)
                 `;
             }
         }
@@ -1044,12 +1802,12 @@
 
             saveLocalData();
 
-            if (appState.config.enableCloud && appState.config.sheetUrl) {
+            if (isCloudEnabled()) {
                 const success = await syncToCloud('saveSalary', salaryData);
                 if (!success) {
-                    showNotification("ล้มเหลว", "เซฟลงเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                    showNotification("ล้มเหลว", `เซฟลงเครื่องสำเร็จ แต่เชื่อมต่อ ${getProviderName()} มีปัญหา`, "warn");
                 } else {
-                    showNotification("สำเร็จ", "บันทึกและซิงค์ข้อมูลลง Google Sheet เรียบร้อย", "success");
+                    showNotification("สำเร็จ", `บันทึกและซิงค์ข้อมูลลง ${getProviderName()} เรียบร้อย`, "success");
                 }
             } else {
                 showNotification("สำเร็จ", "บันทึกข้อมูลลงเครื่องของคุณเรียบร้อย", "success");
@@ -1107,12 +1865,12 @@
             appState.payments.push(paymentData);
             saveLocalData();
 
-            if (appState.config.enableCloud && appState.config.sheetUrl) {
+            if (isCloudEnabled()) {
                 const success = await syncToCloud('savePayment', paymentData);
                 if (!success) {
-                    showNotification("ล้มเหลว", "เซฟลงเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                    showNotification("ล้มเหลว", `เซฟลงเครื่องสำเร็จ แต่เชื่อมต่อ ${getProviderName()} มีปัญหา`, "warn");
                 } else {
-                    showNotification("สำเร็จ", "บันทึกและซิงค์การโอนเงินลง Google Sheet เรียบร้อย", "success");
+                    showNotification("สำเร็จ", `บันทึกและซิงค์การโอนเงินลง ${getProviderName()} เรียบร้อย`, "success");
                 }
             } else {
                 showNotification("สำเร็จ", "บันทึกข้อมูลการรับเงินลงเครื่องเรียบร้อย", "success");
@@ -1130,12 +1888,12 @@
                 appState.payments = appState.payments.filter(p => p.id !== id);
                 saveLocalData();
 
-                if (appState.config.enableCloud && appState.config.sheetUrl) {
+                if (isCloudEnabled()) {
                     const success = await syncToCloud('deletePayment', { id });
                     if (!success) {
-                        showNotification("ล้มเหลว", "ลบในเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                        showNotification("ล้มเหลว", `ลบในเครื่องสำเร็จ แต่เชื่อมต่อ ${getProviderName()} มีปัญหา`, "warn");
                     } else {
-                        showNotification("สำเร็จ", "ลบประวัติและถอนข้อมูลออกจาก Google Sheet แล้ว", "success");
+                        showNotification("สำเร็จ", `ลบประวัติและถอนข้อมูลออกจาก ${getProviderName()} แล้ว`, "success");
                     }
                 } else {
                     showNotification("ลบยอดโอนแล้ว", "ลบข้อมูลเรียบร้อย", "success");
@@ -1299,12 +2057,12 @@
 
                 saveLocalData();
 
-                if (appState.config.enableCloud && appState.config.sheetUrl) {
+                if (isCloudEnabled()) {
                     const success = await syncToCloud('deleteSalary', { id: currentViewingSalaryId });
                     if (!success) {
-                        showNotification("ล้มเหลว", "ลบในเครื่องสำเร็จ แต่เชื่อมต่อ Google Sheet มีปัญหา", "warn");
+                        showNotification("ล้มเหลว", `ลบในเครื่องสำเร็จ แต่เชื่อมต่อ ${getProviderName()} มีปัญหา`, "warn");
                     } else {
-                        showNotification("สำเร็จ", "ลบข้อมูลทั้งระบบเรียบร้อย", "success");
+                        showNotification("สำเร็จ", `ลบข้อมูลทั้งระบบออกจาก ${getProviderName()} เรียบร้อย`, "success");
                     }
                 } else {
                     showNotification("ลบเรียบร้อย", "ลบข้อมูลรอบเดือนและข้อมูลรายรับที่เกี่ยวโยงแล้ว", "success");
@@ -1316,11 +2074,315 @@
             });
         }
 
-        // --- 8. CONFIGURATION / GOOGLE SHEET INTEGRATION ---
+        // --- 8. CONFIGURATION / DATABASE INTEGRATION (SUPABASE & SHEETS) ---
+        function switchDbTab(tab) {
+            const tabSupabase = document.getElementById('tabSupabaseBtn');
+            const tabSheets = document.getElementById('tabSheetsBtn');
+            const panelSupabase = document.getElementById('panelSupabase');
+            const panelSheets = document.getElementById('panelSheets');
+
+            if (!tabSupabase || !tabSheets || !panelSupabase || !panelSheets) return;
+
+            if (tab === 'supabase') {
+                tabSupabase.className = "flex-1 py-2 rounded-lg font-bold text-xs transition-all flex items-center justify-center space-x-2 bg-white text-indigo-600 shadow-sm";
+                tabSheets.className = "flex-1 py-2 rounded-lg font-semibold text-xs text-slate-600 hover:text-slate-900 transition-all flex items-center justify-center space-x-1.5";
+                panelSupabase.classList.remove('hidden');
+                panelSheets.classList.add('hidden');
+                appState.config.provider = 'supabase';
+            } else {
+                tabSheets.className = "flex-1 py-2 rounded-lg font-bold text-xs transition-all flex items-center justify-center space-x-1.5 bg-white text-emerald-600 shadow-sm";
+                tabSupabase.className = "flex-1 py-2 rounded-lg font-semibold text-xs text-slate-600 hover:text-slate-900 transition-all flex items-center justify-center space-x-2";
+                panelSheets.classList.remove('hidden');
+                panelSupabase.classList.add('hidden');
+                appState.config.provider = 'sheet';
+            }
+            lucide.createIcons();
+        }
+
+        function toggleSqlPreview() {
+            const box = document.getElementById('sqlPreviewBox');
+            if (box) box.classList.toggle('hidden');
+        }
+
+        function copySupabaseSQL() {
+            const sqlEl = document.getElementById('sqlText');
+            const sql = sqlEl ? sqlEl.innerText : '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(sql).then(() => {
+                    showNotification("คัดลอกสำเร็จ!", "คัดลอกคำสั่ง SQL แล้ว นำไปวางใน Supabase Dashboard > SQL Editor ได้เลย", "success");
+                }).catch(() => fallbackCopy(sql));
+            } else {
+                fallbackCopy(sql);
+            }
+        }
+
+        function fallbackCopy(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showNotification("คัดลอกสำเร็จ!", "คัดลอกคำสั่ง SQL แล้ว นำไปวางใน Supabase Dashboard > SQL Editor ได้เลย", "success");
+        }
+
+        // --- SUPABASE CLIENT & OPERATIONS ---
+        function initSupabase() {
+            if (!window.supabase) {
+                console.error("Supabase JavaScript Library not available");
+                supabaseConnStatus = 'error';
+                return false;
+            }
+            if (!appState.config.supabaseUrl || !appState.config.supabaseAnonKey) {
+                supabaseConnStatus = 'idle';
+                return false;
+            }
+
+            try {
+                supabaseClient = window.supabase.createClient(
+                    appState.config.supabaseUrl.trim(),
+                    appState.config.supabaseAnonKey.trim()
+                );
+                setupSupabaseRealtime();
+                supabaseConnStatus = 'connected';
+                return true;
+            } catch (err) {
+                console.error("Failed to initialize Supabase client:", err);
+                supabaseConnStatus = 'error';
+                return false;
+            }
+        }
+
+        function setupSupabaseRealtime() {
+            if (!supabaseClient || !appState.config.enableRealtime) return;
+            try {
+                if (supabaseRealtimeChannel) {
+                    supabaseClient.removeChannel(supabaseRealtimeChannel);
+                    supabaseRealtimeChannel = null;
+                }
+                supabaseRealtimeChannel = supabaseClient.channel('salarytracker-realtime')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'salaries' }, () => {
+                        fetchFromSupabase(true);
+                    })
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => {
+                        fetchFromSupabase(true);
+                    })
+                    .subscribe();
+            } catch (err) {
+                console.warn("Supabase Realtime subscription error:", err);
+            }
+        }
+
+        async function testSupabaseConnection() {
+            const url = document.getElementById('supabaseUrl').value.trim();
+            const key = document.getElementById('supabaseAnonKey').value.trim();
+
+            if (!url || !key) {
+                showNotification("ข้อมูลไม่ครบถ้วน", "กรุณาระบุทั้ง Supabase Project URL และ Anon Key ก่อนทำการทดสอบ", "warn");
+                return false;
+            }
+
+            showLoading(true, "กำลังทดสอบเชื่อมต่อ Supabase...");
+            try {
+                const testClient = window.supabase.createClient(url, key);
+                const { data, error } = await testClient.from('salaries').select('id').limit(1);
+                showLoading(false);
+
+                if (error) {
+                    if (error.code === '42P01') {
+                        showNotification("ยังไม่พบตาราง salaries", "เชื่อมต่อ Supabase ได้แล้ว แต่ยังไม่ได้สร้างตาราง! กรุณากดปุ่ม 'คัดลอก SQL สร้างตาราง' แล้วนำไปวางใน SQL Editor ของ Supabase ก่อนครับ", "warn");
+                    } else {
+                        showNotification("เชื่อมต่อมีข้อผิดพลาด", error.message || "ไม่สามารถเข้าถึงตารางได้ กรุณาตรวจสอบ RLS Policy หรือ Key", "error");
+                    }
+                    return false;
+                }
+
+                showNotification("เชื่อมต่อสำเร็จ!", "ระบบสามารถติดต่อ Supabase และตารางข้อมูลพร้อมทำงาน 100% ⚡", "success");
+                return true;
+            } catch (err) {
+                showLoading(false);
+                showNotification("เกิดข้อผิดพลาด", err.message || "ไม่สามารถเชื่อมต่อไปยัง Supabase ได้", "error");
+                return false;
+            }
+        }
+
+        async function fetchFromSupabase(isSilent = false) {
+            if (!supabaseClient) {
+                const ok = initSupabase();
+                if (!ok) return false;
+            }
+
+            try {
+                const [salariesRes, paymentsRes] = await Promise.all([
+                    supabaseClient.from('salaries').select('*').order('month', { ascending: true }),
+                    supabaseClient.from('payments').select('*').order('date', { ascending: true })
+                ]);
+
+                if (salariesRes.error) throw salariesRes.error;
+                if (paymentsRes.error) throw paymentsRes.error;
+
+                appState.salaries = (salariesRes.data || []).map(s => ({
+                    id: s.id,
+                    month: formatToYearMonthInput(s.month),
+                    base: Number(s.base || 0),
+                    commission: Number(s.commission || 0),
+                    position: Number(s.position || 0),
+                    specialIncome: Number(s.special_income ?? s.specialIncome ?? 0),
+                    deduction: Number(s.deduction || 0),
+                    note: s.note || ''
+                }));
+
+                appState.payments = (paymentsRes.data || []).map(p => ({
+                    id: p.id,
+                    salaryId: p.salary_id || p.salaryId,
+                    amount: Number(p.amount || 0),
+                    date: p.date ? String(p.date).split('T')[0] : '',
+                    time: p.time || '',
+                    type: p.type || 'base',
+                    note: p.note || ''
+                }));
+
+                normalizeData();
+                saveLocalData();
+                supabaseConnStatus = 'connected';
+                updateUI();
+                return true;
+            } catch (err) {
+                console.error("Supabase fetch error:", err);
+                supabaseConnStatus = 'error';
+                updateUI();
+                const isTableMissing = err?.code === 'PGRST205' || err?.code === '42P01' || String(err?.message || '').includes('Could not find the table');
+                if (isTableMissing) {
+                    showNotification("เชื่อมต่อ Supabase ได้แล้ว! (รอสร้างตาราง)", "กรุณาเปิด Supabase SQL Editor แล้วกด Run โค้ด SQL เพื่อสร้างตาราง salaries และ payments ครับ", "warn");
+                } else if (!isSilent) {
+                    showNotification("เชื่อมต่อ Supabase ล้มเหลว", (err.message || "ไม่สามารถดึงข้อมูลได้"), "error");
+                }
+                return false;
+            }
+        }
+
+        async function syncSupabaseAction(action, payload) {
+            if (!supabaseClient) {
+                const ok = initSupabase();
+                if (!ok) return false;
+            }
+
+            try {
+                if (action === 'saveSalary') {
+                    const row = {
+                        id: payload.id,
+                        month: payload.month,
+                        base: Number(payload.base || 0),
+                        commission: Number(payload.commission || 0),
+                        position: Number(payload.position || 0),
+                        special_income: Number(payload.specialIncome ?? payload.special_income ?? 0),
+                        deduction: Number(payload.deduction || 0),
+                        note: payload.note || '',
+                        updated_at: new Date().toISOString()
+                    };
+                    const { error } = await supabaseClient.from('salaries').upsert(row);
+                    if (error) throw error;
+                    return true;
+                } else if (action === 'deleteSalary') {
+                    const { error } = await supabaseClient.from('salaries').delete().eq('id', payload.id);
+                    if (error) throw error;
+                    return true;
+                } else if (action === 'savePayment') {
+                    const row = {
+                        id: payload.id,
+                        salary_id: payload.salaryId || payload.salary_id,
+                        amount: Number(payload.amount || 0),
+                        date: payload.date || '',
+                        time: payload.time || '',
+                        type: payload.type || 'base',
+                        note: payload.note || '',
+                        updated_at: new Date().toISOString()
+                    };
+                    const { error } = await supabaseClient.from('payments').upsert(row);
+                    if (error) throw error;
+                    return true;
+                } else if (action === 'deletePayment') {
+                    const { error } = await supabaseClient.from('payments').delete().eq('id', payload.id);
+                    if (error) throw error;
+                    return true;
+                }
+                return true;
+            } catch (err) {
+                console.error(`Supabase sync error on ${action}:`, err);
+                return false;
+            }
+        }
+
+        async function syncLocalToSupabase() {
+            if (!supabaseClient) {
+                const ok = initSupabase();
+                if (!ok) {
+                    showNotification("ยังไม่ได้เชื่อมต่อ", "กรุณาระบุ URL และ Key แล้วบันทึกการตั้งค่าก่อน", "warn");
+                    return;
+                }
+            }
+
+            showCustomConfirm("คุณต้องการอัปโหลดข้อมูลทั้งหมดที่มีในเครื่องขึ้นไปยัง Supabase ใช่หรือไม่? ข้อมูลบนคลาวด์ที่มีรหัสตรงกันจะถูกแทนที่ใหม่", async () => {
+                showLoading(true, "กำลังอัปโหลดข้อมูลทั้งหมดขึ้น Supabase...");
+                try {
+                    // Upload Salaries
+                    if (appState.salaries.length > 0) {
+                        const salaryRows = appState.salaries.map(s => ({
+                            id: s.id,
+                            month: s.month,
+                            base: Number(s.base || 0),
+                            commission: Number(s.commission || 0),
+                            position: Number(s.position || 0),
+                            special_income: Number(s.specialIncome ?? s.special_income ?? 0),
+                            deduction: Number(s.deduction || 0),
+                            note: s.note || '',
+                            updated_at: new Date().toISOString()
+                        }));
+                        const { error: salErr } = await supabaseClient.from('salaries').upsert(salaryRows);
+                        if (salErr) throw salErr;
+                    }
+
+                    // Upload Payments
+                    if (appState.payments.length > 0) {
+                        const paymentRows = appState.payments.map(p => ({
+                            id: p.id,
+                            salary_id: p.salaryId || p.salary_id,
+                            amount: Number(p.amount || 0),
+                            date: p.date || '',
+                            time: p.time || '',
+                            type: p.type || 'base',
+                            note: p.note || '',
+                            updated_at: new Date().toISOString()
+                        }));
+                        const { error: payErr } = await supabaseClient.from('payments').upsert(paymentRows);
+                        if (payErr) throw payErr;
+                    }
+
+                    showLoading(false);
+                    showNotification("อัปโหลดสำเร็จ!", `ซิงค์รอบเงินเดือน ${appState.salaries.length} รายการ และประวัติการโอน ${appState.payments.length} รายการ ขึ้น Supabase เรียบร้อยแล้ว`, "success");
+                } catch (err) {
+                    showLoading(false);
+                    console.error("Upload error:", err);
+                    showNotification("เกิดข้อผิดพลาดในการอัปโหลด", err.message || "ไม่สามารถอัปโหลดข้อมูลได้", "error");
+                }
+            });
+        }
+
+        // --- CONFIG MODAL HANDLERS ---
         function openConfigModal() {
+            document.getElementById('supabaseUrl').value = appState.config.supabaseUrl || '';
+            document.getElementById('supabaseAnonKey').value = appState.config.supabaseAnonKey || '';
+            document.getElementById('enableSupabase').checked = appState.config.enableSupabase || false;
+            document.getElementById('enableRealtime').checked = appState.config.enableRealtime !== false;
+
             document.getElementById('sheetUrl').value = appState.config.sheetUrl || '';
             document.getElementById('enableCloud').checked = appState.config.enableCloud || false;
+
+            switchDbTab(appState.config.provider === 'sheet' ? 'sheet' : 'supabase');
             document.getElementById('configModal').classList.remove('hidden');
+            lucide.createIcons();
         }
 
         function closeConfigModal() {
@@ -1328,60 +2390,110 @@
         }
 
         async function saveConfiguration() {
-            const url = document.getElementById('sheetUrl').value.trim();
-            const enable = document.getElementById('enableCloud').checked;
+            const provider = appState.config.provider || 'supabase';
 
-            if (enable && !url) {
-                showNotification("เกิดข้อผิดพลาด", "หากต้องการใช้คลาวด์ กรุณาระบุ URL ของ Google Apps Script Web App", "error");
-                return;
-            }
+            if (provider === 'supabase') {
+                const sbUrl = document.getElementById('supabaseUrl').value.trim();
+                const sbKey = document.getElementById('supabaseAnonKey').value.trim();
+                const sbEnable = document.getElementById('enableSupabase').checked;
+                const sbRealtime = document.getElementById('enableRealtime').checked;
 
-            appState.config.sheetUrl = url;
-            appState.config.enableCloud = enable;
+                if (sbEnable && (!sbUrl || !sbKey)) {
+                    showNotification("ข้อมูลไม่ครบ", "กรุณาระบุ Supabase Project URL และ Anon API Key ให้ครบถ้วน", "error");
+                    return;
+                }
 
-            localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
-            closeConfigModal();
+                appState.config.provider = 'supabase';
+                appState.config.supabaseUrl = sbUrl;
+                appState.config.supabaseAnonKey = sbKey;
+                appState.config.enableSupabase = sbEnable;
+                appState.config.enableRealtime = sbRealtime;
 
-            if (enable && url) {
-                showLoading(true, "กำลังเริ่มการดึงข้อมูลจาก Google Sheets...");
-                const fetched = await fetchFromGoogleSheets();
-                showLoading(false);
-                if (fetched) {
-                    showNotification("เชื่อมต่อสำเร็จ", "ซิงค์ฐานข้อมูลขึ้น Google Sheets สำเร็จแล้ว", "success");
+                localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
+                closeConfigModal();
+
+                if (sbEnable && sbUrl && sbKey) {
+                    showLoading(true, "กำลังเริ่มการเชื่อมต่อกับ Supabase...");
+                    initSupabase();
+                    const fetched = await fetchFromSupabase();
+                    showLoading(false);
+                    if (fetched) {
+                        showNotification("เชื่อมต่อสำเร็จ!", "เชื่อมต่อฐานข้อมูล Supabase และโหลดข้อมูลล่าสุดเรียบร้อย ⚡", "success");
+                    }
                 } else {
-                    appState.config.enableCloud = false;
-                    localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
                     updateUI();
-                    showNotification("ผิดพลาด", "ไม่สามารถดึงข้อมูลจาก Google Sheet ได้ กรุณาตรวจสอบ URL หรือการ Deploy Apps Script", "error");
+                    showNotification("สำเร็จ", "บันทึกการตั้งค่าแล้ว (ทำงานในโหมดเครื่อง LocalStorage)", "success");
                 }
             } else {
-                updateUI();
-                showNotification("สำเร็จ", "บันทึกการตั้งค่าใช้งานในเครื่องแล้ว", "success");
+                const url = document.getElementById('sheetUrl').value.trim();
+                const enable = document.getElementById('enableCloud').checked;
+
+                if (enable && !url) {
+                    showNotification("เกิดข้อผิดพลาด", "หากต้องการใช้คลาวด์ กรุณาระบุ URL ของ Google Apps Script Web App", "error");
+                    return;
+                }
+
+                appState.config.provider = 'sheet';
+                appState.config.sheetUrl = url;
+                appState.config.enableCloud = enable;
+
+                localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
+                closeConfigModal();
+
+                if (enable && url) {
+                    showLoading(true, "กำลังเริ่มการดึงข้อมูลจาก Google Sheets...");
+                    const fetched = await fetchFromGoogleSheets();
+                    showLoading(false);
+                    if (fetched) {
+                        showNotification("เชื่อมต่อสำเร็จ", "ซิงค์ฐานข้อมูลขึ้น Google Sheets สำเร็จแล้ว", "success");
+                    } else {
+                        appState.config.enableCloud = false;
+                        localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
+                        updateUI();
+                        showNotification("ผิดพลาด", "ไม่สามารถดึงข้อมูลจาก Google Sheet ได้ กรุณาตรวจสอบ URL หรือการ Deploy Apps Script", "error");
+                    }
+                } else {
+                    updateUI();
+                    showNotification("สำเร็จ", "บันทึกการตั้งค่าใช้งานในเครื่องแล้ว", "success");
+                }
             }
         }
 
         function resetToLocal() {
-            showCustomConfirm("คุณต้องการยกเลิกการเชื่อมต่อกับ Google Sheet ใช่หรือไม่? ข้อมูลประวัติเดิมที่เก็บไว้ในเครื่องจะยังอยู่", () => {
-                appState.config.sheetUrl = '';
+            showCustomConfirm("คุณต้องการปิดการเชื่อมต่อคลาวด์และใช้งานแบบเก็บข้อมูลในเครื่องเท่านั้นใช่หรือไม่? (ข้อมูลเดิมจะไม่หาย)", () => {
+                appState.config.enableSupabase = false;
                 appState.config.enableCloud = false;
+                if (supabaseRealtimeChannel && supabaseClient) {
+                    supabaseClient.removeChannel(supabaseRealtimeChannel);
+                    supabaseRealtimeChannel = null;
+                }
+                supabaseConnStatus = 'idle';
                 localStorage.setItem('salary_tracker_config', JSON.stringify(appState.config));
                 
-                showNotification("รีเซ็ตเรียบร้อย", "เปลี่ยนกลับเข้าสู่โหมดใช้งานในเครื่อง", "success");
+                showNotification("รีเซ็ตเรียบร้อย", "เปลี่ยนกลับเข้าสู่โหมดใช้งานในเครื่อง (LocalStorage)", "success");
                 closeConfigModal();
                 updateUI();
             });
         }
 
-        // --- 9. GOOGLE SHEETS INTEGRATION FUNCTIONS ---
+        // --- 9. CLOUD SYNC CENTRAL DISPATCHER ---
+        async function syncToCloud(action, payload) {
+            if (appState.config.provider === 'supabase' && appState.config.enableSupabase) {
+                return await syncSupabaseAction(action, payload);
+            }
+            if (appState.config.provider === 'sheet' && appState.config.enableCloud && appState.config.sheetUrl) {
+                return await syncGoogleSheets(action, payload);
+            }
+            return true;
+        }
+
         async function fetchFromGoogleSheets() {
             if (!appState.config.enableCloud || !appState.config.sheetUrl) return false;
 
             try {
                 const response = await fetch(`${appState.config.sheetUrl}?action=getAllData`, {
                     method: 'GET',
-                    headers: {
-                        'Accept': 'application/json'
-                    }
+                    headers: { 'Accept': 'application/json' }
                 });
                 
                 if (response.ok) {
@@ -1403,7 +2515,7 @@
             }
         }
 
-        async function syncToCloud(action, payload) {
+        async function syncGoogleSheets(action, payload) {
             if (!appState.config.enableCloud || !appState.config.sheetUrl) return false;
 
             let attempt = 0;
@@ -1411,7 +2523,7 @@
             
             while (attempt < maxRetries) {
                 try {
-                    const response = await fetch(appState.config.sheetUrl, {
+                    await fetch(appState.config.sheetUrl, {
                         method: 'POST',
                         mode: 'no-cors', 
                         headers: {
